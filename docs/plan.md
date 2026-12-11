@@ -152,8 +152,12 @@ findings sent to a model only for the example app for now ([ADR 0018](adr/0018-i
 - [ ] **Not yet run against a real model**: needs the user's `GEMINI_API_KEY`. Open until then: how well a real model follows the
   schema and the citation rule, and what an investigation costs.
 - [ ] Eval suite for diagnosis quality, including a repeat incident that should be recalled. Waits for the first real runs, so the
-  checks measure what the model actually does. Also: measure the deploy-comparison noise (a full run scored 9/11 once, on
-  `latency_improvement GET /products`, which looks like a cold baseline).
+  checks measure what the model actually does. 
+- [x] Deploy-comparison noise in `bin/eval`: one run scored 9/11 (and an earlier one 7/9) because the baseline, which every release is
+  judged against, was measured on a slow window (`GET /products` p95 63 ms against 26-32 ms in the other four runs), so every
+  comparison reported a false change. The warm-up is now 30 s (was 10) and the baseline gets twice the timed traffic. Three
+  consecutive runs after the change scored 11/11 with baselines of 32, 31 and 30 ms. That is evidence, not proof: if one run in five
+  had a bad baseline, three clean runs would still happen about half the time. The check itself was not loosened.
 
 **Exit:** root cause for each seeded fault in one command, with confidence and queries listed;
 the repeated fault is recognised from memory.
