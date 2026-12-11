@@ -101,7 +101,7 @@ and would copy unfiltered secrets into every event of a request; it is now the p
   trusting the thresholds.
 
 **Exit (met):** the CLI correctly identifies the slow query, the N+1 and the regression with cited evidence. Phase 2
-is done. What it does not yet do: explain an exception (Phase 3), remember past incidents (Phase 5), or involve a
+is done. At that point it could not yet explain an exception (Phase 3), remember past incidents (Phase 5), or involve a
 model at all.
 
 ## Phase 3: MCP server and stack-trace explainer (done)
@@ -117,7 +117,7 @@ Decisions made in the Inbox: the `mcp` gem, pinned and wrapped; a local checkout
 - [x] `explain` (analyzer, CLI command and tool): groups exceptions on failed requests, parses Ruby stack text, finds the
   first app frame, reuses the in-app gem's fingerprint, shows the failing code, blame and recent changes, and scrubs
   messages of emails, tokens and credentials. Exceptions come from the traces' `exception` span events, not from the in-app
-  gem's log events as first planned, because there is no logs backend yet (Phase 4).
+  gem's log events as first planned, because there was no logs backend yet; Phase 4 added one, and `explain --from logs` reads those events.
 - [x] MCP server (ADR 0015): `rails-observe mcp` serves six read-only tools. No tool takes a query, path or command;
   undeclared arguments are errors; every backend request is a `GET`; each call has a fresh budget; every result is marked
   untrusted and capped at 60 KB. Tested in-process, and end to end against the real subprocess over stdin/stdout.
@@ -150,7 +150,7 @@ Decisions made in the Inbox: Loki for logs; Sentry built against its documented 
 
 **Exit:** the same analyzers run unchanged against both families; interface adjusted where it was not.
 
-## Phase 5: Investigation loop and memory (built and tested; not yet run against a real model)
+## Phase 5: Investigation loop and memory (done; run for real on one model)
 
 Decisions made in the Inbox: provider-neutral (the `ruby_llm` gem, Gemini first, not the `anthropic` gem), SQLite for memory,
 findings sent to a model only for the example app for now ([ADR 0018](adr/0018-investigation-loop-and-llm-providers.md)).
@@ -160,7 +160,7 @@ findings sent to a model only for the example app for now ([ADR 0018](adr/0018-i
   redacted; budgets; refuses services not in `llm.allowed_services`.
 - [x] Incident memory in SQLite (`sqlite3` gem): recall by exception fingerprint and endpoint, `feedback`, `incidents`; everything
   stored is redacted first.
-- [x] Tested without a key: 565 toolkit tests, including the real `ruby_llm` path against a fake Gemini on localhost, and a live
+- [x] Tested without a key (565 toolkit tests at the time): including the real `ruby_llm` path against a fake Gemini on localhost, and a live
   run through the real CLI, Tempo and Prometheus with a scripted provider (investigate, confirm, investigate again: recalled).
 - [x] First real run (Gemini, `gemini-flash-latest`, the seeded `coupon_crash`): correct cause, three real citations, none invented,
   24,861 tokens. It repeated tool calls and spent most of the call budget, so the loop is wasteful. One easy case proves little:
@@ -190,9 +190,11 @@ the repeated fault is recognised from memory.
 
 Datadog adapter; team-shared memory; recommendations wired to a human approval flow.
 
-## Open questions
+## Open items
 
-- Logs backend choice (Loki assumed) and a shipper for the example app's JSON events.
-- How much of the app's source and git history the toolkit may read, and how it finds the
-  checkout when running in CI.
-- Which model to default `investigate` to. `gemini-flash-latest` is a placeholder; the cost per investigation is unmeasured until a real run.
+- Check the MCP server with a real agent (Claude Code); so far only a hand-written client.
+- Check the Sentry adapter against a real project (needs a token with `event:read`, and `sentry-ruby` in the example app); see ADR 0020.
+- Repeat the diagnosis evals to see how stable they are, and record tokens per investigation, so the cost is a number.
+- Ship the app's stdout events to Loki in production (Alloy reading container logs); only the development file route exists.
+- Which model `investigate` should default to; `gemini-3.5-flash-lite` is what the evals used, not a considered default.
+- How the toolkit finds the app's checkout when running in CI.

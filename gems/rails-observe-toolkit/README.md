@@ -1,26 +1,26 @@
 # rails-observe-toolkit
 
-The out-of-process half of rails-observe: it reads an app's telemetry from Tempo and Prometheus
-(Sentry, Datadog and others later) and never changes anything except its own incident memory. It has no dependency on
-Rails. Three gems are loaded only by the commands that need them: `mcp` (the MCP server), `ruby_llm` (`investigate`) and
+The out-of-process half of rails-observe: it reads an app's telemetry from Tempo (traces), Prometheus (metrics), Loki (logs) and
+Sentry (errors), and never changes anything except its own incident memory and, if configured, an audit log of its own requests. Datadog and others would be further adapters. It has no
+dependency on Rails. Three gems are loaded only by the commands that need them: `mcp` (the MCP server), `ruby_llm` (`investigate`) and
 `sqlite3` (the incident memory).
 
 What exists today:
 
-- the **transport layer** (see [ADR 0009](../../docs/adr/0009-read-only-transport-layer.md)), and
-- the **adapters** for Tempo (traces) and Prometheus (metrics and deploys), returning normalized value
-  objects (see [ADR 0010](../../docs/adr/0010-tempo-and-prometheus-adapters.md)).
-
-- four **analyzers** that turn adapter data into findings with evidence (see
-  [ADR 0011](../../docs/adr/0011-analyzers-report-findings-with-evidence-and-limits.md)).
-
-- a **CLI**, `rails-observe`, one command per analyzer plus `doctor` (see [ADR 0014](../../docs/adr/0014-cli.md)).
-
-- an **exception explainer** that reads the failing code from a local checkout (ADR 0016), and
-- an **MCP server** that serves all of it to an AI agent as read-only tools (ADR 0015).
-
-- an **investigation loop** and **incident memory** (ADR 0018, ADR 0005): `investigate` has a model gather evidence with the
-  read-only tools and conclude with ranked hypotheses that cite it; `feedback` and `incidents` manage what it remembers.
+- the **transport layer**: GET-only, allowlisted, bounded requests ([ADR 0009](../../docs/adr/0009-read-only-transport-layer.md));
+- **adapters** for Tempo, Prometheus, Loki and Sentry, behind one capability-based interface, returning normalized value objects
+  ([ADR 0002](../../docs/adr/0002-capability-based-backend-interface.md), [0010](../../docs/adr/0010-tempo-and-prometheus-adapters.md),
+  [0019](../../docs/adr/0019-logs-backend-and-exception-sources.md), [0020](../../docs/adr/0020-sentry-as-the-errors-backend.md));
+- **analyzers** that turn adapter data into findings with evidence and limits
+  ([ADR 0011](../../docs/adr/0011-analyzers-report-findings-with-evidence-and-limits.md)), including an **exception explainer** that reads
+  the failing code from a local checkout ([ADR 0016](../../docs/adr/0016-exception-explainer-and-source-access.md)) and takes its exceptions
+  from traces, logs or Sentry;
+- a **CLI**, `rails-observe`, one command per analyzer plus `doctor` ([ADR 0014](../../docs/adr/0014-cli.md));
+- an **MCP server** that serves all of it to an AI agent as read-only tools ([ADR 0015](../../docs/adr/0015-mcp-server.md));
+- **redaction** over every output ([ADR 0017](../../docs/adr/0017-redaction.md));
+- an **investigation loop** and **incident memory** ([ADR 0018](../../docs/adr/0018-investigation-loop-and-llm-providers.md),
+  [ADR 0005](../../docs/adr/0005-incident-memory.md)): `investigate` has a model gather evidence with the read-only tools and conclude with
+  ranked hypotheses that cite it; `feedback` and `incidents` manage what it remembers.
 
 ## CLI
 
@@ -186,6 +186,8 @@ An empty report with limits means "unknown", never "all fine". `report.to_h` is 
 ```ruby
 tempo = Toolkit::Adapters::Tempo.new(tempo_client)
 prometheus = Toolkit::Adapters::Prometheus.new(prometheus_client)
+loki = Toolkit::Adapters::Loki.new(loki_client)
+sentry = Toolkit::Adapters::Sentry.new(sentry_client, project: "shop")
 
 window = Transport::TimeWindow.last(3600)
 
@@ -201,6 +203,13 @@ prometheus.throughput(window: window)                                           
 
 # deploys: first appearance of each release
 prometheus.list_deploys(window: window).map { |d| [ d.release, d.first_seen_at ] }
+
+# logs (Loki): the app's structured events; filters, not LogQL
+loki.search_logs(window: window, service: "ecommerce", event: "exception.reported", limit: 50)   # => [LogEvent]
+
+# errors (Sentry): unresolved issues, and the stack of one of their events
+issues = sentry.list_issues(window: window, release: "v2")
+sentry.get_event(issue_id: issues.first.id).frames.first   # => { path:, line:, label:, in_app: }   (newest frame first)
 ```
 
 Each series carries the exact `query` that produced it. Backends that lack a capability raise
@@ -212,6 +221,8 @@ Each series carries the exact `query` that produced it. Backends that lack a cap
   dimension (see the example app's `observability/tempo.yaml`). Without it, release filters and `list_deploys`
   return nothing.
 - Telemetry shaped as in the in-app gem's [CONTRACT.md](../rails-observe/CONTRACT.md).
+- For logs, Loki holding the gem's JSON events with `service`, `release` and `event` as labels (see the example app's
+  `observability/alloy.alloy`). For Sentry, a token with the `event:read` scope.
 
 ## Transport
 

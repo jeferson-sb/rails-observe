@@ -52,7 +52,10 @@ class LiveBackendsTest < Minitest::Test
     envelope = prometheus.query_range(expression: "up", window: Transport::TimeWindow.last(600), step: 60)
 
     assert_equal "matrix", envelope.dig("data", "resultType")
-    assert_operator envelope.dig("data", "result").first["values"].size, :>=, 5
+    points = envelope.dig("data", "result").first["values"]
+    skip "Prometheus has collected fewer than two points yet (it was just started); try again in a few minutes" if points.size < 2
+
+    assert_equal [ 60 ], points.each_cons(2).map { |earlier, later| later.first - earlier.first }.uniq, "points must be one step apart"
   end
 
   def test_prometheus_label_values
