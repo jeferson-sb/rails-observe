@@ -17,23 +17,30 @@ module RailsObserve
         Frame = Data.define(:kind, :path, :line, :label, :package)
         # One exception seen once. `ref` identifies the request or event it was seen in (a trace id, for traces), so the same request
         # is counted once; `trace_id` is set when there is a trace to look at.
-        Occurrence = Data.define(:type, :message, :frames, :fingerprint, :ref, :trace_id, :release)
+        Occurrence = Data.define(:type, :message, :frames, :fingerprint, :ref, :trace_id, :release, :stats) do
+          def initialize(stats: nil, **rest)
+            super(stats: stats, **rest)
+          end
+        end
 
         # Where the occurrences came from, for the words of a report: what was examined and what carries the release.
         Origin = Data.define(:examined_unit, :carrier)
         TRACES = Origin.new(examined_unit: "failed request(s) examined", carrier: "traces")
         LOGS = Origin.new(examined_unit: "exception event(s) examined", carrier: "log events")
+        SENTRY = Origin.new(examined_unit: "Sentry issue(s) examined", carrier: "Sentry events")
 
         # "/path/file.rb:43:in 'Klass#method'" on the first line, "\tfrom /path/file.rb:20:in ..." after it.
         FRAME_LINE = /\A\s*(?:from )?(?<path>\S+?):(?<line>\d+)(?::in [`'](?<label>[^']*)')?/
         GEM_PATH = %r{/gems/(?<package>[^/]+?-\d[^/]*)/(?<path>.+)\z}
 
         # traces: for exceptions recorded on failed requests; logs: for the gem's `exception.reported` events. Either, or both.
-        def initialize(traces: nil, logs: nil, source: nil, path_prefix: "/rails")
+        def initialize(traces: nil, logs: nil, errors: nil, source: nil, path_prefix: "/rails")
           @sampler = traces && TraceSample.new(traces: traces)
           @traces = traces
           @logs = logs
           require_capability!(logs, :logs) if logs
+          @errors = errors
+          require_capability!(errors, :errors) if errors
           @source = source
           @prefix = "#{path_prefix.to_s.chomp('/')}/"
         end
@@ -73,6 +80,22 @@ module RailsObserve
           analyze(log_occurrences(events), examined: events.size, origin: LOGS, evidence: evidence, notes: notes, limit: limit)
         end
 
+        # The same analysis over an error tracker's issues (Sentry): the most frequent unresolved issues with events in the window, each with
+        # the stack of its latest event. The tracker has already grouped them, so each issue is one finding, with its own counts.
+        def for_issues(window:, release: nil, sample: 5, limit: 5)
+          require_backend!(@errors, "errors")
+          issues = @errors.list_issues(window: window, release: release, limit: sample)
+          evidence = [ evidence_for(@errors, "list_issues", window, { release: release }, query: issues.first&.query) ]
+          notes = []
+          notes << "No unresolved issues had events in the window." if issues.empty?
+          notes << "Only the #{sample} most frequent issues were read; there may be more." if issues.size >= sample
+          occurrences, missing = issue_occurrences(issues, window, evidence)
+          notes << "#{missing} issue(s) had no event that could be fetched." if missing.positive?
+          return Report.new(analyzer: NAME, findings: [], limits: notes) if occurrences.empty?
+
+          analyze(occurrences, examined: issues.size, origin: SENTRY, evidence: evidence, notes: notes, limit: limit)
+        end
+
         private
           def no_exception_notes(traces_examined, occurrences)
             return [] unless occurrences.empty?
@@ -95,6 +118,32 @@ module RailsObserve
 
           def trace_occurrences(traces)
             traces.flat_map { |trace| occurrences_in(trace) }
+          end
+
+          # One occurrence per issue: its latest event gives the stack, the issue itself the counts.
+          def issue_occurrences(issues, window, evidence)
+            missing = 0
+            occurrences = issues.filter_map do |issue|
+              event = @errors.get_event(issue_id: issue.id)
+              evidence << evidence_for(@errors, "get_event", window, { issue_id: issue.id }, query: nil, url: issue.url)
+              frames = event.frames.map { |frame| tracker_frame(frame) }
+              Occurrence.new(
+                type: event.exception_class.empty? ? issue.title.to_s : event.exception_class, message: event.message.to_s, frames: frames, fingerprint: fingerprint(event.exception_class, frames),
+                ref: issue.id, trace_id: event.trace_id, release: event.release,
+                stats: { issue: issue.short_id, events: issue.event_count, users: issue.user_count, first_seen: issue.first_seen&.iso8601, last_seen: issue.last_seen&.iso8601, issue_url: issue.url }
+              )
+            rescue Transport::NotFound
+              missing += 1
+              nil
+            end
+            [ occurrences, missing ]
+          end
+
+          # The tracker says which frames are the app's own; paths are relative to the project root, or absolute inside the container.
+          def tracker_frame(frame)
+            path = frame[:path].to_s
+            path = path.delete_prefix(@prefix) if frame[:in_app]
+            Frame.new(kind: frame[:in_app] ? :app : :gem, path: path, line: frame[:line].to_i, label: frame[:label], package: nil)
           end
 
           def log_occurrences(events)
@@ -169,21 +218,28 @@ module RailsObserve
             code = top&.kind == :app ? source_context(top, release, origin, source_notes) : {}
 
             Finding.new(
-              analyzer: NAME, kind: :exception, claim: claim(first, message, top, affected, examined, origin, release),
+              analyzer: NAME, kind: :exception, claim: claim(first, message, top, affected, examined, origin, release, group.sum { |occurrence| occurrence.stats&.fetch(:events, 0).to_i }, first.stats),
               data: {
                 exception_class: first.type, message: message, fingerprint: first.fingerprint, release: release,
                 requests_affected: affected, requests_examined: examined, trace_ids: trace_ids,
                 top_frame: top && { kind: top.kind, path: top.path, line: top.line, label: top.label },
                 call_path: first.frames.select { |frame| frame.kind == :app }.first(MAX_CALL_PATH).map { |frame| "#{frame.path}:#{frame.line} #{frame.label}" }
-              }.merge(code),
+              }.merge(first.stats ? { tracker: first.stats } : {}).merge(code),
               evidence: evidence
             )
           end
 
-          def claim(first, message, top, affected, examined, origin, release)
+          def claim(first, message, top, affected, examined, origin, release, _events, stats)
             where = top ? " in #{top.label || 'unknown'} (#{top.kind == :app ? top.path : "#{top.package || top.kind}: #{top.path}"}:#{top.line})" : ""
             version = release ? ", release #{release}" : ""
-            "#{first.type} #{message.inspect} raised#{where}, in #{affected} of #{examined} #{origin.examined_unit}#{version}."
+            "#{first.type} #{message.inspect} raised#{where}, in #{affected} of #{examined} #{origin.examined_unit}#{version}#{tracker_counts(stats)}."
+          end
+
+          # An error tracker keeps its own counts, which say more than the few events read here.
+          def tracker_counts(stats)
+            return "" unless stats
+
+            ", #{stats[:issue]}: #{stats[:events]} event(s) for #{stats[:users]} user(s), last seen #{stats[:last_seen]}"
           end
 
           # The code at the top app frame, its blame and recent history, each optional: anything the checkout

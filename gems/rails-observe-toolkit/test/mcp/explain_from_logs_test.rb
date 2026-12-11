@@ -58,7 +58,7 @@ class ExplainFromLogsTest < Minitest::Test
   end
 
   def test_an_unknown_source_is_refused
-    response = call(server, { source: "sentry" })
+    response = call(server, { source: "jaeger" })
 
     assert response.dig("result", "isError")
   end
@@ -66,7 +66,7 @@ class ExplainFromLogsTest < Minitest::Test
   def test_the_schema_offers_the_two_sources
     spec = Mcp::Catalog.explain_exceptions
 
-    assert_equal %w[traces logs], spec.properties.dig(:source, :enum)
+    assert_equal %w[traces logs sentry], spec.properties.dig(:source, :enum)
   end
 
   def test_the_sample_for_logs_may_be_larger_than_for_traces
@@ -107,10 +107,10 @@ class ExplainFromLogsTest < Minitest::Test
   end
 
   def test_the_cli_refuses_an_unknown_source
-    status, _, err = run_cli("explain", "--from", "sentry")
+    status, _, err = run_cli("explain", "--from", "jaeger")
 
     assert_equal 2, status
-    assert_includes err, "sentry"
+    assert_includes err, "jaeger"
   end
 
   def test_the_json_output_works_for_the_logs_too

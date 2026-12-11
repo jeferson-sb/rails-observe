@@ -72,6 +72,29 @@ module FakeAdapters
     end
   end
 
+  class Errors < RailsObserve::Toolkit::Adapters::Base
+    CAPABILITIES = %i[errors].freeze
+
+    attr_reader :calls
+
+    # events: { issue id => ErrorEvent }; an id with no entry behaves like an event that aged out.
+    def initialize(issues: [], events: {})
+      @issues = issues
+      @events = events
+      @calls = []
+    end
+
+    def list_issues(**arguments)
+      @calls << [ :list_issues, arguments ]
+      @issues.first(arguments.fetch(:limit, 20))
+    end
+
+    def get_event(issue_id:, event_id: "latest")
+      @calls << [ :get_event, { issue_id: issue_id, event_id: event_id } ]
+      @events.fetch(issue_id) { raise RailsObserve::Toolkit::Transport::NotFound.new(status: 404, body: "gone") }
+    end
+  end
+
   module Factories
     def series(name:, labels:, values:, unit: "ms", step: 60)
       points = values.each_with_index.map { |value, index| [ T0 + (index * step), value.to_f ] }
@@ -105,6 +128,26 @@ module FakeAdapters
       RailsObserve::Toolkit::LogEvent.new(
         time: T0 + at, service: "shop", release: release, event: event, severity: severity || (event == "exception.reported" ? "error" : "info"),
         trace_id: trace_id, span_id: nil, body: "", attributes: payload, query: '{service="shop", event="exception.reported"}', url: nil, raw: {}
+      )
+    end
+
+    def issue(id = "1234", title: "NoMethodError: boom", events: 214, users: 31, short_id: "SHOP-1")
+      RailsObserve::Toolkit::Issue.new(
+        id: id, short_id: short_id, title: title, culprit: "PlaceOrder#discount_percent", level: "error", status: "unresolved", platform: "ruby", event_count: events, user_count: users,
+        first_seen: T0 - 3600, last_seen: T0, project: "shop", query: "is:unresolved", url: "https://sentry.io/organizations/acme/issues/#{id}/", raw: {}
+      )
+    end
+
+    # Frames newest first, as the Sentry adapter returns them.
+    def error_event(issue_id = "1234", exception_class: "NoMethodError", message: "boom", frames: nil, release: "v1", trace_id: nil)
+      frames ||= [
+        { path: "app/services/place_order.rb", line: 43, label: "discount_percent", in_app: true, module: nil },
+        { path: "app/services/place_order.rb", line: 20, label: "call", in_app: true, module: nil },
+        { path: "gems/rack-3.0/lib/rack.rb", line: 10, label: "call", in_app: false, module: nil }
+      ]
+      RailsObserve::Toolkit::ErrorEvent.new(
+        id: "b" * 32, issue_id: issue_id, time: T0, exception_class: exception_class, message: message, frames: frames, release: release, environment: "production",
+        trace_id: trace_id, handled: false, url: nil, raw: {}
       )
     end
 

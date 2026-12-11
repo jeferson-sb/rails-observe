@@ -25,6 +25,10 @@ module RailsObserve
       #     keys: [cpf, card_number]            # name fragments whose values are hidden (on top of Rails' defaults)
       #     patterns: ['\b\d{3}\.\d{3}\.\d{3}-\d{2}\b']   # extra regular expressions to hide
       #     emails: true                        # hide email addresses (default)
+      #     sentry:                             # optional: the errors capability
+      #       organization: acme              # the organization slug
+      #       project: shop                   # optional project slug
+      #       token_env: SENTRY_AUTH_TOKEN    # the variable holding a token with the event:read scope
       #   llm:                                  # for `investigate` (ADR 0018); without it, nothing is ever sent to a model
       #     provider: gemini                    # any provider the ruby_llm gem knows
       #     model: gemini-flash-latest
@@ -45,7 +49,10 @@ module RailsObserve
         DEFAULT_MEMORY_PATH = "tmp/rails-observe-memory.sqlite3".freeze
         REDACTION_KEYS = %w[keys patterns emails].freeze
         MAX_PATTERN_LENGTH = 500
-        BACKENDS = %w[tempo prometheus loki].freeze
+        BACKENDS = %w[tempo prometheus loki sentry].freeze
+        SENTRY_KEYS = %w[url organization project token_env].freeze
+        DEFAULT_SENTRY_URL = "https://sentry.io".freeze
+        SentryBackend = Data.define(:url, :organization, :project, :token_env)
         BACKEND_KEYS = %w[url headers_env].freeze
         URL_OVERRIDES = { "tempo" => "TEMPO_URL", "prometheus" => "PROMETHEUS_URL", "loki" => "LOKI_URL" }.freeze
         DEFAULTS = { max_calls: 40, read_timeout: 15 }.freeze
@@ -53,7 +60,7 @@ module RailsObserve
         Backend = Data.define(:url, :headers)
 
         # What hides sensitive values in everything the toolkit prints or returns (see Toolkit::Redaction).
-        attr_reader :path, :service, :tempo, :prometheus, :loki, :audit_log_path, :max_calls, :read_timeout, :trace_url_template, :source_root, :source_path_prefix, :redaction_policy, :llm, :memory_path
+        attr_reader :path, :service, :tempo, :prometheus, :loki, :sentry, :audit_log_path, :max_calls, :read_timeout, :trace_url_template, :source_root, :source_path_prefix, :redaction_policy, :llm, :memory_path
 
         # Reads the file if there is one. With none, the environment alone can configure the backends.
         def self.load(path: nil, env: ENV, cwd: Dir.pwd)
@@ -93,6 +100,18 @@ module RailsObserve
           @tempo = backend("tempo", backends["tempo"], env)
           @prometheus = backend("prometheus", backends["prometheus"], env)
           @loki = backend("loki", backends["loki"], env)
+          @sentry = parse_sentry(backends["sentry"])
+        end
+
+        # The Sentry request headers: a bearer token read from the environment variable the settings name. Read when Sentry is first used, so
+        # every command that does not use it works without the token.
+        def sentry_headers
+          raise UsageError, "sentry is not configured: add backends.sentry (organization, token_env) to #{FILENAME}" unless sentry
+
+          token = @env[sentry.token_env].to_s.strip
+          raise UsageError, "environment variable #{sentry.token_env} is not set (backends.sentry.token_env in #{FILENAME}); it needs a token with the event:read scope" if token.empty?
+
+          { "Authorization" => "Bearer #{token}" }
         end
 
         # The model provider's key, read from the environment variable the settings name. Only `investigate` asks for it, so
@@ -118,6 +137,25 @@ module RailsObserve
               patterns: string_list(settings["patterns"], "redaction.patterns").map { |source| compile_pattern(source) },
               emails: emails
             )
+          end
+
+          def parse_sentry(settings)
+            return nil if settings.nil?
+
+            reject_unknown_keys(settings, SENTRY_KEYS, "backends.sentry")
+            organization = settings["organization"]
+            raise UsageError, "backends.sentry.organization is required (the organization slug)" unless organization.is_a?(String) && organization.match?(Sentry::Client::SLUG)
+
+            project = settings["project"]
+            raise UsageError, "backends.sentry.project must be a project slug" unless project.nil? || (project.is_a?(String) && project.match?(Sentry::Client::SLUG))
+
+            token_env = settings["token_env"]
+            raise UsageError, "backends.sentry.token_env is required: the name of the environment variable that holds the token (never the token itself)" unless token_env.is_a?(String) && token_env.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
+
+            url = settings.fetch("url", DEFAULT_SENTRY_URL)
+            raise UsageError, "backends.sentry.url must be an http(s) URL" unless url.is_a?(String) && url.match?(%r{\Ahttps?://\S+\z})
+
+            SentryBackend.new(url: url, organization: organization, project: project, token_env: token_env)
           end
 
           def parse_llm(settings)

@@ -28,6 +28,20 @@ module RailsObserve
           @logs ||= Adapters::Loki.new(loki_client)
         end
 
+        # Issues and their events from an error tracker (Sentry), for the `errors` capability.
+        def errors
+          @errors ||= Adapters::Sentry.new(sentry_client, project: @config.sentry.project)
+        end
+
+        def sentry_client
+          raise UsageError, "sentry is not configured: add backends.sentry (organization, token_env) to #{Config::FILENAME}" unless @config.sentry
+
+          @sentry_client ||= Sentry::Client.build(
+            url: @config.sentry.url, organization: @config.sentry.organization, headers: @config.sentry_headers, audit_log: @audit_log, budget: @budget,
+            limits: Transport::Limits.default.with(read_timeout: @config.read_timeout)
+          )
+        end
+
         def loki_client
           @loki_client ||= Loki::Client.build(**client_options(@config.loki, "loki", "LOKI_URL"))
         end
@@ -64,6 +78,10 @@ module RailsObserve
 
         def tempo_configured?
           !@config.tempo.nil?
+        end
+
+        def sentry_configured?
+          !@config.sentry.nil?
         end
 
         def loki_configured?

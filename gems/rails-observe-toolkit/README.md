@@ -33,6 +33,7 @@ rails-observe self-time "POST /orders" --min-duration-ms 300
 rails-observe repeated-queries "GET /orders" --release v4
 rails-observe explain --endpoint "POST /orders"       # failing requests: the exception, the code, who changed it
 rails-observe explain --from logs                     # the same, from the app's exception.reported events in Loki
+rails-observe explain --from sentry                   # the same, from Sentry's most frequent unresolved issues
 rails-observe slow --json                             # the same facts for programs
 rails-observe mcp                                     # serve the analyzers to an AI agent (see below)
 rails-observe investigate "why is checkout failing?"  # a model investigates with the tools above (see below)
@@ -85,6 +86,8 @@ it reads the working tree and says so.
 
 `--from logs` (or `source: "logs"` in the MCP tool) reads the gem's `exception.reported` events from Loki instead of failed requests from
 Tempo, with the same grouping, fingerprint and code context (ADR 0019). `--trace` and `--endpoint` apply only to traces.
+`--from sentry` reads Sentry's unresolved issues, each with the stack of its latest event and Sentry's own counts (ADR 0020). **That adapter has been
+built from Sentry's documentation and tested against a fake server, never against a real Sentry.**
 
 Settings are read from `./.rails-observe.yml`:
 
@@ -99,6 +102,11 @@ backends:
     url: http://localhost:9090
   loki:                        # optional: the logs capability
     url: http://localhost:3100
+  sentry:                      # optional: the errors capability (see ADR 0020 for what is not yet verified)
+    organization: acme         # the organization slug
+    project: shop              # optional project slug
+    token_env: SENTRY_AUTH_TOKEN   # the variable holding a token with the event:read scope, never the token
+    # url: https://de.sentry.io    # default https://sentry.io
 audit_log: tmp/rails-observe-audit.jsonl
 max_calls: 40
 source_root: ../app            # a checkout of the app, for `explain` (relative to this file)

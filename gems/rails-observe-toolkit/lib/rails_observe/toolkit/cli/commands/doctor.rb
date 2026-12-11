@@ -34,6 +34,7 @@ module RailsObserve
               checks.concat(UNUSABLE.include?(prometheus) ? [ skipped("span metrics", "prometheus is #{prometheus}") ] : span_metric_checks)
               checks.concat(UNUSABLE.include?(tempo) ? [ skipped("traces", "tempo is #{tempo}") ] : trace_checks)
               checks.concat(log_checks_for(checks, wait)) if context.backends.loki_configured?
+              checks.concat(error_checks) if context.backends.sentry_configured?
               checks << source_check
               checks << skipped("credentials", "whether the tokens are read-only cannot be checked from here; use read-only tokens (ADR 0003)")
             end
@@ -44,6 +45,20 @@ module RailsObserve
               return [ skipped("logs", "loki is #{loki}") ] if UNUSABLE.include?(loki)
 
               log_checks
+            end
+
+            # Sentry has no readiness endpoint, so the check is the real request: can the token list issues?
+            def error_checks
+              window = Transport::TimeWindow.last(TRACE_LOOKBACK, now: context.now)
+              issues = context.backends.errors.list_issues(window: window, limit: 1)
+              return [ Check.new("sentry", :ok, "reachable; no unresolved issues had events in the last hour") ] if issues.empty?
+
+              [ Check.new("sentry", :ok, "reachable; found #{issues.first.short_id}: #{issues.first.title[0, 60]}") ]
+            rescue Transport::HttpError => error
+              hint = [ 401, 403 ].include?(error.status) ? " (the token must be valid and have the event:read scope)" : ""
+              [ Check.new("sentry", :fail, "#{error.message}#{hint}") ]
+            rescue Toolkit::Error => error
+              [ Check.new("sentry", :fail, error.message) ]
             end
 
             def log_checks

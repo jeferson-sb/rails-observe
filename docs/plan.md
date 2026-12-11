@@ -130,7 +130,7 @@ Decisions made in the Inbox: the `mcp` gem, pinned and wrapped; a local checkout
 agent product (Claude Code) connecting to the server; the protocol is tested with a hand-written client and through the
 gem's own request handling, not with a real agent.
 
-## Phase 4: Logs and a second backend family (4a done; 4b in progress)
+## Phase 4: Logs and a second backend family (done; Sentry not verified against the real service)
 
 Decisions made in the Inbox: Loki for logs; Sentry built against its documented API and a fake server only, no real account for now.
 
@@ -139,8 +139,11 @@ Decisions made in the Inbox: Loki for logs; Sentry built against its documented 
   occurrences from traces **or** logs (`explain --from logs`, the `source` argument of the tool), and a test shows the same exception gives
   the same finding from either. The eval suite requires the seeded crash to be explained from the logs. Checked live. The interface needed
   one change: an occurrence was tied to a trace and became a reference.
-- [ ] **4b, Sentry (`errors` capability):** adapter against Sentry's documented API and a fake server; `explain` on Sentry issues. Not
-  verified against the real service until there is a project and a token.
+- [x] **4b, Sentry (`errors` capability, [ADR 0020](adr/0020-sentry-as-the-errors-backend.md)):** a read-only client (three organization-scoped GETs; the
+  project endpoint is deprecated), the adapter, and `explain --from sentry` / `source: "sentry"` (issues with Sentry's own counts). One test
+  shows the same exception gives the same finding from traces, logs and Sentry. **Built from Sentry's documentation and a fake server; never run
+  against a real Sentry.** The unchecked assumptions (window semantics of the issue list, how the Ruby SDK names functions, so fingerprints may
+  not match the gem's) are listed in the ADR. One live check closes it once there is a project and an `event:read` token.
 
 **Exit:** the same analyzers run unchanged against both families; interface adjusted where it was not.
 

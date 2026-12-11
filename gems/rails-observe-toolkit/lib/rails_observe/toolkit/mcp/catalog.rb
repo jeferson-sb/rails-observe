@@ -10,7 +10,7 @@ module RailsObserve
 
       # The whole tool surface of the MCP server (ADR 0003: only queries, only reads).
       module Catalog
-        EXCEPTION_SOURCES = %w[traces logs].freeze
+        EXCEPTION_SOURCES = %w[traces logs sentry].freeze
         WINDOW = { type: "string", description: "How far back to look, ending now: a number and a unit (90s, 15m, 2h; at most 6h). Default 1h." }.freeze
         SERVICE = { type: "string", description: "Service name. Defaults to the one in the settings." }.freeze
         RELEASE = { type: "string", description: "Only requests served by this release (see list_releases)." }.freeze
@@ -118,11 +118,11 @@ module RailsObserve
             description: "Explain failing requests: group the exceptions recorded on failed requests, find the line of the app's own code where each starts, " \
               "and, when a source checkout is configured, show that code, who last changed it and the file's recent history. " \
               "Exception messages are cleaned of obvious personal data. Pass trace_id to explain one trace. " \
-              "By default exceptions come from failed requests in the traces; source \"logs\" reads the app's exception.reported events instead (needs a logs backend).",
+              "By default exceptions come from failed requests in the traces; source \"logs\" reads the app's exception.reported events instead (needs a logs backend), and source \"sentry\" reads Sentry's most frequent unresolved issues (needs Sentry).",
             properties: { window: WINDOW, service: SERVICE, endpoint: ENDPOINT, release: RELEASE,
-                          source: { type: "string", enum: EXCEPTION_SOURCES, description: "Where exceptions are read from: traces (default, failed requests) or logs (exception.reported events)." },
+                          source: { type: "string", enum: EXCEPTION_SOURCES, description: "Where exceptions are read from: traces (default, failed requests), logs (exception.reported events) or sentry (its unresolved issues)." },
                           trace_id: { type: "string", description: "Explain this one trace instead of searching for failed requests. Traces only." },
-                          sample: { type: "integer", description: "Failed requests (traces) to examine, 1 to 20, default 10; for logs, events to read, 1 to 200, default 100." },
+                          sample: { type: "integer", description: "Failed requests (traces) to examine, 1 to 20, default 10; for logs, events to read, 1 to 200, default 100; for sentry, issues to read, 1 to 20, default 5." },
                           limit: { type: "integer", description: "Most distinct exceptions to list (1 to 10). Default 5." } },
             required: [],
             handler: lambda { |arguments, context|
@@ -136,7 +136,10 @@ module RailsObserve
           source = arguments.string(:source) || "traces"
           raise InvalidQuery, "source must be one of #{EXCEPTION_SOURCES.join(', ')}" unless EXCEPTION_SOURCES.include?(source)
 
-          source == "logs" ? explain_from_logs(arguments, context) : explain_from_traces(arguments, context)
+          return explain_from_logs(arguments, context) if source == "logs"
+          return explain_from_sentry(arguments, context) if source == "sentry"
+
+          explain_from_traces(arguments, context)
         end
 
         def self.explain_from_traces(arguments, context)
@@ -161,6 +164,16 @@ module RailsObserve
           )
         end
 
+        def self.explain_from_sentry(arguments, context)
+          raise InvalidQuery, "trace_id and endpoint work only with source traces" if arguments.string(:trace_id) || arguments.string(:endpoint)
+
+          explainer = Analyzers::ExplainExceptions.new(errors: context.backends.errors, source: context.backends.source, path_prefix: context.config.source_path_prefix)
+          explainer.for_issues(
+            window: window_for(arguments, context), release: arguments.string(:release),
+            sample: arguments.integer(:sample, default: 5, range: 1..20), limit: arguments.integer(:limit, default: 5, range: 1..10)
+          )
+        end
+
         def self.window_for(arguments, context)
           Transport::TimeWindow.last(Cli::Duration.parse(arguments.string(:window) || "1h"), now: context.now)
         end
@@ -174,7 +187,7 @@ module RailsObserve
           redacted = context.config.redaction_policy.report(report)
           Envelope.build(command: command, window: window_for(arguments, context), service: service_for(arguments, context), result: redacted.to_h)
         end
-        private_class_method :window_for, :service_for, :report_envelope, :explain_report, :explain_from_traces, :explain_from_logs
+        private_class_method :window_for, :service_for, :report_envelope, :explain_report, :explain_from_traces, :explain_from_logs, :explain_from_sentry
       end
     end
   end
