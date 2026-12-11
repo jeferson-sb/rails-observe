@@ -9,23 +9,6 @@ triage and pinpoint issues with the app's full context, while staying **read-onl
 
 Design decisions are in [docs/adr](docs/adr) (see its [index](docs/adr/README.md)); the phased plan is in [docs/plan.md](docs/plan.md).
 
-## Status
-
-Everything in the plan is built: the in-app gem, the read-only toolkit (traces, metrics, logs, errors), redaction, a CLI, an MCP server,
-the exception explainer, `investigate` with incident memory, and two eval suites against the example app. Agents only read and recommend;
-nothing here changes a system (the toolkit writes only its own incident memory and, if configured, an audit log of its own requests).
-
-**Checked:** the toolkit's unit tests, live integration tests against the example stack, `bin/eval` (13/13 on an idle machine, scoring the
-analyzers on seeded faults), and `bin/eval-investigate` (6/6 with `gemini-3.5-flash-lite`, one sample per scenario).
-
-**Not checked, and said so wherever it matters:**
-
-- **Sentry has never run against a real Sentry.** It was built from Sentry's documentation and a fake server (ADR 0020 lists what is assumed).
-- **The MCP server has only been tried with a hand-written client**, not a real agent such as Claude Code.
-- **Diagnosis quality is one sample per scenario** from a small model on obvious seeded faults, and the cost per investigation is not measured.
-- In production the app's events go to stdout; shipping container logs to Loki is not set up (only the development file route is).
-- The ADRs are all `Proposed`: implemented, but not yet reviewed by a person.
-
 ## Running the gems' tests
 
 ```sh
