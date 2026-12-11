@@ -14,6 +14,7 @@ module RailsObserve
           @ledger = ledger
           @max_calls = max_calls
           @calls = 0
+          @seen = {}
         end
 
         attr_reader :calls
@@ -25,23 +26,41 @@ module RailsObserve
         end
 
         private
+          # The same tool with the same arguments is answered from what this investigation already holds: nothing is queried and no
+          # budget is spent. In the first real run a model asked for the same findings three times and used most of its calls on it.
           def run(spec, arguments)
+            arguments = symbolize(arguments)
+            key = [ spec.name, JSON.generate(arguments.sort_by { |name, _| name.to_s }) ]
+            return JSON.generate(repeated_call: repeat_message(spec.name, @seen[key])) if @seen.key?(key)
             return JSON.generate(error: BUDGET_MESSAGE) if @calls >= @max_calls
 
             @calls += 1
             context = Mcp::ToolContext.new(config: @config, backends: @backends, now: @now)
-            text = spec.handler.call(Mcp::Arguments.new(symbolize(arguments), allowed: spec.properties.keys), context)
-            annotate(spec.name, text)
+            text = spec.handler.call(Mcp::Arguments.new(arguments, allowed: spec.properties.keys), context)
+            annotate(spec.name, text, key)
           rescue Toolkit::Error => error
             JSON.generate(error: @config.redaction_policy.text(Scrub.text(error.message)))
           end
 
-          # The model reads the envelope the tool returned, with each finding's id added.
-          def annotate(tool, text)
+          # The model reads the envelope the tool returned, with each finding's id added. Only a call that succeeded is remembered, so a
+          # failure that may have been temporary can be tried again.
+          def annotate(tool, text, key)
             payload = JSON.parse(text, symbolize_names: true)
-            JSON.generate(payload.merge(result: @ledger.add_result(tool, payload[:result])))
+            result = @ledger.add_result(tool, payload[:result])
+            @seen[key] = evidence_ids(result)
+            JSON.generate(payload.merge(result: result))
           rescue JSON::ParserError
             text
+          end
+
+          def evidence_ids(result)
+            items = result.is_a?(Hash) ? result[:findings] : result
+            Array(items).filter_map { |item| item[:id] if item.is_a?(Hash) }.uniq
+          end
+
+          def repeat_message(tool, ids)
+            held = ids.empty? ? "it found nothing" : "its findings are #{ids.join(', ')}"
+            "You already called #{tool} with exactly these arguments, and #{held}, in the earlier result above. Nothing was queried again. Use that result, or call it with different arguments."
           end
 
           def schema_for(spec)

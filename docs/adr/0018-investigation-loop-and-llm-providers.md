@@ -66,6 +66,9 @@ example app, which holds fake data.
 - The redaction policy hides the value of any key containing `token`, which includes LLM token counts. The usage is therefore
   emitted as `input`, `output`, `total` and `unit`, not `*_tokens`; a test keeps it from regressing. JSON output is redacted as a
   structure, never by running the text patterns over serialized JSON, which can cut through its quoting (found by a test).
+- The first real run showed the model repeating identical tool calls and spending most of its call budget on them. An identical
+  repeat (same tool, same arguments, after a successful first call) is now answered from the ledger, naming the finding ids, with no
+  query and no budget spent. A failed call is not remembered, since a failure may be temporary.
 - `max_total_tokens` is checked between the explore and conclude calls, not inside them; the rounds and calls caps bound the
   exploring, and the output cap bounds each reply.
 - Diagnosis quality is measured by `bin/eval-investigate` on a recorded eval run: the leading hypothesis must cite the finding that
