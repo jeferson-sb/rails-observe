@@ -62,6 +62,18 @@ Two different things can leave the system, so there are two boundaries:
 - **A block (`->(text) { ... }`) as the extension point.** More flexible, but not expressible in YAML for the toolkit and
   able to hang or leak; keys and patterns cover the realistic cases.
 
+## Addendum (2026-12-11): Logstop as an optional extra pass
+
+[Logstop](https://github.com/ankane/logstop) cannot replace this design: it works on strings, not on key names, `filter_parameters`, nested data, span attributes or `key=value`
+forms, writes a fixed `[FILTERED]`, has no timeouts, and its `guard` wraps a `Logger`, which our events and spans do not go through. It overlaps only on emails and
+URL passwords (about four lines per implementation). It does add what we lacked: phone numbers, US SSNs, card numbers, URL-encoded emails, and IP and MAC addresses on request.
+
+So it is offered **alongside**, not instead: `redaction.logstop` (in the app, and in the toolkit's settings) is `false` by default, `true` for its defaults, or a hash of its
+own switches (`email phone credit_card ssn url_password ip mac`; a custom `scrubber` is not accepted). It runs after our rules, its `[FILTERED]` is rewritten to `[redacted]`
+so there is one mask, and the result is still idempotent and still hides the whole text if a pattern times out. It is **not a dependency of either gem**: it is loaded when the
+setting is on, and a missing gem stops startup (the app at boot, the toolkit with a usage error) instead of redacting less. Checked against Logstop 1.0.0.
+Its quirks stay its own: the card rule is a 16-digit pattern with no checksum, and a phone number in parentheses keeps its opening parenthesis.
+
 ## Consequences
 
 - **This is pattern matching, not a guarantee.** A secret with no sensitive key name, no email shape and no configured

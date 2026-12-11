@@ -21,6 +21,7 @@ source_path_prefix: /rails
 # redaction:
 #   keys: [cpf]
 #   patterns: ['\b\d{3}\.\d{3}\.\d{3}-\d{2}\b']
+#   logstop: true   # also run the Logstop gem for phones, SSNs and cards (gem install logstop)
 
 # `investigate` sends findings to a model provider (ADR 0018), so it works only for the services listed here, and
 # only this fake-data example app is listed. The key is read from the environment variable named here, never from

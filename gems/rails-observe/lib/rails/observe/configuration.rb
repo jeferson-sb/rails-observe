@@ -10,7 +10,8 @@ module Rails
       #   config.rails_observe.redaction.patterns << /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/
       #   config.rails_observe.redaction.drop_attributes << "client.address" # span attributes removed outright
       #   config.rails_observe.redaction.emails = false                      # keep email addresses visible
-      RedactionSettings = Struct.new(:keys, :patterns, :emails, :drop_attributes, :use_filter_parameters, keyword_init: true)
+      #   config.rails_observe.redaction.logstop = true                      # also use the Logstop gem (needs `gem "logstop"`); or { ip: true }
+      RedactionSettings = Struct.new(:keys, :patterns, :emails, :drop_attributes, :use_filter_parameters, :logstop, keyword_init: true)
 
       attr_writer :service_name, :release, :environment, :source_root
 
@@ -48,14 +49,14 @@ module Rails
         @event_destination = nil
         @replace_text_logs = false
         @max_frames = 25
-        @redaction = RedactionSettings.new(keys: [], patterns: [], emails: true, drop_attributes: [], use_filter_parameters: true)
+        @redaction = RedactionSettings.new(keys: [], patterns: [], emails: true, drop_attributes: [], use_filter_parameters: true, logstop: false)
       end
 
       # Built on first use, after the app's initializers have set `filter_parameters` and the settings above.
       def redactor
         @redactor ||= Redactor.new(
           keys: redaction.keys + (redaction.use_filter_parameters ? filter_parameter_keys : []),
-          patterns: redaction.patterns, emails: redaction.emails, drop_attributes: redaction.drop_attributes
+          patterns: redaction.patterns, emails: redaction.emails, drop_attributes: redaction.drop_attributes, logstop: redaction.logstop
         )
       end
 

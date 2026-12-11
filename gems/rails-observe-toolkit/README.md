@@ -123,6 +123,7 @@ redaction:                     # on by default; these only add to the built-in r
   keys: [cpf]                  # hide the value after any key containing one of these
   patterns: ['\b\d{3}\.\d{3}\.\d{3}-\d{2}\b']   # hide anything matching (regular expressions)
   emails: true                 # false to keep email addresses visible
+  logstop: false               # true, or { ip: true, phone: false }: also run the Logstop gem (`gem install logstop`; not a dependency)
 ```
 
 Everything the CLI prints and the MCP server returns (findings, source lines, release names, error messages) goes

@@ -92,6 +92,7 @@ Everything the app emits is redacted by one `Redactor` (ADR 0017), on by default
   `credential`, plus the app's `filter_parameters` (strings, symbols and regexps; procs are skipped); emails
   (`[email]`), bearer tokens and credentials in URLs in any text; and whatever `config.rails_observe.redaction`
   adds (`keys`, `patterns`, `emails`, `drop_attributes`, `use_filter_parameters`).
+- Optionally, with `redaction.logstop` on and the app's own `logstop` gem installed, what Logstop finds (phones, SSNs, cards, URL-encoded emails; IP and MAC on request) is hidden too, as `[redacted]`. Off by default.
 - Masked values read `[redacted]`. Redacting twice changes nothing; a pattern that times out hides the whole text.
 - SQL statements are masked separately and always, as above.
 

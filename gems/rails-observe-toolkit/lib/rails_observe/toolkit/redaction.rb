@@ -16,16 +16,21 @@ module RailsObserve
       BEARER = %r{\bBearer\s+[\w\-.~+/]+=*}i
       EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
       SOURCE_FILE = /\.(?:rb|erb|haml|slim|rake|ru|jbuilder|builder|js|mjs|ts)\z/i
+      # What the optional Logstop gem writes, and the switches of its own that may be set (never a custom `scrubber`).
+      LOGSTOP_MASK = "[FILTERED]".freeze
+      LOGSTOP_OPTIONS = %i[email phone credit_card ssn url_password ip mac].freeze
 
       class Policy
         # keys: name fragments whose values are hidden, in addition to DEFAULT_KEYS; patterns: extra regular
-        # expressions to hide; emails: whether to hide email addresses.
-        def initialize(keys: [], patterns: [], emails: true)
+        # expressions to hide; emails: whether to hide email addresses; logstop: false, true, or a hash of Logstop's switches, to run
+        # the Logstop gem (installed separately) as an extra pass after these rules.
+        def initialize(keys: [], patterns: [], emails: true, logstop: false)
           sources = (DEFAULT_KEYS + keys).map { |key| Regexp.escape(key.to_s) }.uniq
           @key_pattern = Regexp.new(sources.join("|"), Regexp::IGNORECASE, timeout: TIMEOUT)
           @key_value = key_value_pattern(sources)
           @patterns = patterns.map { |pattern| Regexp.new(pattern.source, pattern.options, timeout: TIMEOUT) }
           @emails = emails
+          @logstop = logstop_options(logstop)
         end
 
         def sensitive_key?(name)
@@ -36,6 +41,7 @@ module RailsObserve
           cleaned = value.to_s.gsub(URL_CREDENTIALS, "\\1#{MASK}@").gsub(BEARER, "Bearer #{MASK}")
           cleaned = cleaned.gsub(@key_value) { |match| redact_pair(match, Regexp.last_match) }
           cleaned = cleaned.gsub(EMAIL, "[email]") if @emails
+          cleaned = ::Logstop.scrub(cleaned, **@logstop).gsub(LOGSTOP_MASK, MASK) if @logstop
           @patterns.reduce(cleaned) { |result, pattern| result.gsub(pattern, MASK) }
         rescue Regexp::TimeoutError
           MASK
@@ -57,6 +63,20 @@ module RailsObserve
         end
 
         private
+          # Off, or the switches to pass on. The gem is loaded here, so turning this on without it fails at start, not silently.
+          def logstop_options(setting)
+            return nil unless setting
+
+            options = setting == true ? {} : setting.to_h.transform_keys(&:to_sym)
+            unknown = options.keys - LOGSTOP_OPTIONS
+            raise ArgumentError, "unknown logstop option(s): #{unknown.join(', ')} (known: #{LOGSTOP_OPTIONS.join(', ')})" if unknown.any?
+
+            require "logstop" unless defined?(::Logstop)
+            options
+          rescue LoadError
+            raise DependencyMissing, "redaction.logstop is on, but the logstop gem is not installed: run `gem install logstop` (or add it to the toolkit's Gemfile)"
+          end
+
           def finding(finding)
             finding.with(claim: text(finding.claim), data: value(finding.data), evidence: finding.evidence.map { |item| evidence(item) })
           end

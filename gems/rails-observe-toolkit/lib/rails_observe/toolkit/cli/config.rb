@@ -25,6 +25,7 @@ module RailsObserve
       #     keys: [cpf, card_number]            # name fragments whose values are hidden (on top of Rails' defaults)
       #     patterns: ['\b\d{3}\.\d{3}\.\d{3}-\d{2}\b']   # extra regular expressions to hide
       #     emails: true                        # hide email addresses (default)
+      #     logstop: true                       # also run the Logstop gem (install it separately); or { ip: true, phone: false }
       #     sentry:                             # optional: the errors capability
       #       organization: acme              # the organization slug
       #       project: shop                   # optional project slug
@@ -47,7 +48,7 @@ module RailsObserve
         LLM_NUMBERS = %w[max_tool_calls max_rounds max_total_tokens max_output_tokens timeout].freeze
         MEMORY_KEYS = %w[path].freeze
         DEFAULT_MEMORY_PATH = "tmp/rails-observe-memory.sqlite3".freeze
-        REDACTION_KEYS = %w[keys patterns emails].freeze
+        REDACTION_KEYS = %w[keys patterns emails logstop].freeze
         MAX_PATTERN_LENGTH = 500
         BACKENDS = %w[tempo prometheus loki sentry].freeze
         SENTRY_KEYS = %w[url organization project token_env].freeze
@@ -135,8 +136,21 @@ module RailsObserve
             Toolkit::Redaction::Policy.new(
               keys: string_list(settings["keys"], "redaction.keys"),
               patterns: string_list(settings["patterns"], "redaction.patterns").map { |source| compile_pattern(source) },
-              emails: emails
+              emails: emails, logstop: parse_logstop(settings["logstop"])
             )
+          end
+
+          # false, true, or a mapping of Logstop's own switches to true or false.
+          def parse_logstop(value)
+            return false if value.nil? || value == false
+            return true if value == true
+            raise UsageError, "redaction.logstop must be true, false, or a mapping of Logstop's switches (#{Toolkit::Redaction::LOGSTOP_OPTIONS.join(', ')})" unless value.is_a?(Hash)
+
+            unknown = value.keys.map(&:to_s) - Toolkit::Redaction::LOGSTOP_OPTIONS.map(&:to_s)
+            raise UsageError, "unknown redaction.logstop switch(es): #{unknown.join(', ')} (known: #{Toolkit::Redaction::LOGSTOP_OPTIONS.join(', ')})" if unknown.any?
+            raise UsageError, "each redaction.logstop switch must be true or false" unless value.values.all? { |item| [ true, false ].include?(item) }
+
+            value.transform_keys(&:to_sym)
           end
 
           def parse_sentry(settings)
