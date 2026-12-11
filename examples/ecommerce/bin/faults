@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# Turns the testbed's simulated faults on and off at runtime, without restarting the app.
+#
+#   bin/faults list
+#   bin/faults on n_plus_one
+#   bin/faults off n_plus_one
+#   bin/faults off            # everything off
+require_relative "../config/environment"
+
+command, name = ARGV
+
+case [ command, name ]
+in [ "on", String ] then Fault.enable(name)
+in [ "off", String ] then Fault.disable(name)
+in [ "off", nil ] then Fault.disable_all
+in [ "list", nil ] then nil
+else
+  abort "usage: bin/faults list | on <name> | off [name]\nfaults: #{Fault::NAMES.join(', ')}"
+end
+
+Fault::NAMES.each { |fault| puts "#{Fault.active?(fault) ? 'ON ' : 'off'}  #{fault}" }

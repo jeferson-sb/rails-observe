@@ -1,0 +1,47 @@
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+compactor:
+  compaction:
+    block_retention: 336h # 14 days
+
+metrics_generator:
+  registry:
+    external_labels:
+      source: tempo
+  processor:
+    span_metrics:
+      # Adds a service_version label to the span metrics, so latency and errors can be
+      # compared between releases (the label comes from the rails-observe release tag).
+      dimensions: [ service.version ]
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      - url: http://ecommerce-prometheus:9090/api/v1/write
+        send_exemplars: true
+  traces_storage:
+    path: /var/tempo/generator/traces
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [ service-graphs, span-metrics, local-blocks ]

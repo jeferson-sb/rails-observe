@@ -1,0 +1,36 @@
+# Settings for the rails-observe CLI against this app's observability stack.
+# The URLs are the Docker network names, because bin/rails-observe (at the monorepo root) runs the CLI in a
+# container on that network. From another machine, point them at your own Tempo and Prometheus, or set
+# TEMPO_URL and PROMETHEUS_URL in the environment, which override these.
+service: ecommerce
+
+backends:
+  tempo:
+    url: http://ecommerce-tempo:3200
+  prometheus:
+    url: http://ecommerce-prometheus:9090
+
+# The app's source, for `explain` to show the failing code, who changed it and the file's history. Relative to this
+# file. File names in traces start with the path where the app runs in production (/rails in its image).
+source_root: .
+source_path_prefix: /rails
+
+# Redaction is on by default (emails, tokens, passwords, credentials); this adds to it. See ADR 0017.
+# redaction:
+#   keys: [cpf]
+#   patterns: ['\b\d{3}\.\d{3}\.\d{3}-\d{2}\b']
+
+# `investigate` sends findings to a model provider (ADR 0018), so it works only for the services listed here, and
+# only this fake-data example app is listed. The key is read from the environment variable named here, never from
+# this file: `export GEMINI_API_KEY=...` before running bin/rails-observe. Any provider ruby_llm knows will work.
+llm:
+  provider: gemini
+  model: gemini-flash-latest
+  api_key_env: GEMINI_API_KEY
+  allowed_services: [ecommerce]
+
+# Every backend call is recorded here (never with credentials).
+audit_log: tmp/rails-observe-audit.jsonl
+
+# A link to a trace in Grafana, with {trace_id} where the id goes, makes each trace in a finding clickable.
+# trace_url_template: "http://localhost:3001/explore?..."
