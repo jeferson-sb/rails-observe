@@ -1,0 +1,58 @@
+# rails-observe (in-app gem)
+
+The part of rails-observe that runs inside your Rails app. It makes the app's telemetry
+carry what an investigation needs, and does nothing else: it never queries a backend and
+holds no credentials for one. The toolkit (a separate gem) reads this telemetry from outside.
+
+What it does once added to the Gemfile:
+
+- **Tags everything with the release.** `service.version` on every span and `release` on every event,
+  taken from `KAMAL_VERSION`, `GIT_SHA`, a `REVISION` file or git.
+- **Configures OpenTelemetry** when `OTEL_EXPORTER_OTLP_ENDPOINT` is set: Rack/Rails/ActiveJob and
+  friends via `opentelemetry-instrumentation-all`, plus a span per SQL statement (the Ruby SDK has none for SQLite).
+- **Writes structured events as JSON lines** (`Rails.event`), with request id and trace id.
+- **Explains exceptions.** For anything passed to `Rails.error.report` (including unhandled request
+  errors) it emits `exception.reported` with classified stack frames and a stable fingerprint, and
+  marks the request span with the same facts.
+- **Announces boots.** `app.booted` carries the release, so deploys show up as a new release appearing.
+
+Everything it emits is specified in [CONTRACT.md](CONTRACT.md).
+
+## Setup
+
+```ruby
+# Gemfile
+gem "rails-observe", path: "..."   # not published yet
+```
+
+```ruby
+# config/environments/production.rb
+config.rails_observe.event_destination = :stdout   # nil (default), :stdout, or a path like "log/events.jsonl"
+config.rails_observe.replace_text_logs = true      # drop Rails' plain-text request and job lines
+```
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318  # turns tracing on
+```
+
+Events and spans are redacted before they leave the app, on by default: values under keys such as `password`, `token`
+or `secret`, the app's `filter_parameters`, emails and bearer tokens. Add to it per app (ADR 0017):
+
+```ruby
+config.rails_observe.redaction.keys << "cpf"                       # more name fragments to hide
+config.rails_observe.redaction.patterns << /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/
+config.rails_observe.redaction.drop_attributes << "client.address" # span attributes removed outright
+```
+
+All options are in `lib/rails/observe/configuration.rb`. Everything has a default.
+
+## Development
+
+No local Ruby needed; from the monorepo root:
+
+```sh
+docker compose run --rm gems                        # tests
+docker compose run --rm gems bundle exec rubocop    # lint
+```
+
+The example app in `examples/ecommerce` uses this gem and has integration tests for it.
