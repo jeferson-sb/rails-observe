@@ -1,0 +1,99 @@
+# In-memory adapters for analyzer tests. They implement the same operations as the real ones and return
+# the same value objects, so analyzers are tested on their logic without HTTP; the adapters themselves
+# are tested against a fake server and the live stack.
+module FakeAdapters
+  T0 = Time.utc(2026, 12, 10, 12, 0, 0)
+
+  class Metrics < RailsObserve::Toolkit::Adapters::Base
+    CAPABILITIES = %i[metrics deploys].freeze
+
+    attr_reader :calls
+
+    def initialize(latency: [], error_rate: [], throughput: [], deploys: [])
+      @data = { latency: latency, error_rate: error_rate, throughput: throughput, list_deploys: deploys }
+      @calls = []
+    end
+
+    %i[latency error_rate throughput].each do |operation|
+      define_method(operation) do |**arguments|
+        @calls << [ operation, arguments ]
+        @data.fetch(operation)
+      end
+    end
+
+    def list_deploys(**arguments)
+      @calls << [ :list_deploys, arguments ]
+      @data.fetch(:list_deploys)
+    end
+  end
+
+  class Traces < RailsObserve::Toolkit::Adapters::Base
+    CAPABILITIES = %i[traces].freeze
+
+    attr_reader :calls
+
+    def initialize(traces: [], missing: [])
+      @traces = traces
+      @missing = missing
+      @calls = []
+    end
+
+    def search_traces(**arguments)
+      @calls << [ :search_traces, arguments ]
+      @traces.first(arguments[:limit]).map do |trace|
+        RailsObserve::Toolkit::TraceSummary.new(
+          id: trace.id, root_service: trace.root.service, root_name: trace.root.name, start_time: trace.root.start_time,
+          duration_ms: trace.root.duration_ms, matched_spans: 1, query: "{ fake traceql }", url: nil, raw: {}
+        )
+      end
+    end
+
+    def get_trace(id, **arguments)
+      @calls << [ :get_trace, { id: id, **arguments } ]
+      raise RailsObserve::Toolkit::Transport::NotFound.new(status: 404, body: "gone") if @missing.include?(id)
+
+      @traces.find { |trace| trace.id == id }
+    end
+  end
+
+  module Factories
+    def series(name:, labels:, values:, unit: "ms", step: 60)
+      points = values.each_with_index.map { |value, index| [ T0 + (index * step), value.to_f ] }
+      RailsObserve::Toolkit::MetricSeries.new(name: name, labels: labels, points: points, unit: unit, query: "fake: #{name} #{labels}", url: nil, raw: {})
+    end
+
+    def deploy(release, minutes_in:, service: "shop", before_window: false)
+      RailsObserve::Toolkit::Deploy.new(
+        service: service, release: release, first_seen_at: T0 + (minutes_in * 60), before_window: before_window,
+        resolution_seconds: 15, query: "fake: deploys", url: nil, raw: {}
+      )
+    end
+
+    # A span placed by milliseconds from the trace start.
+    def span(id, name, from:, length:, parent: nil, kind: :internal, status: :unset, attributes: {}, release: "v1", events: [])
+      RailsObserve::Toolkit::Span.new(
+        id: id.to_s.rjust(16, "0"), parent_id: parent && parent.to_s.rjust(16, "0"), name: name, kind: kind,
+        start_time: T0 + (from / 1000.0), duration_ms: length.to_f, status: status, attributes: attributes,
+        resource: { "service.name" => "shop", "service.version" => release }, events: events
+      )
+    end
+
+    # An "exception" span event, as OpenTelemetry records it.
+    def exception_event(type, message, stacktrace = nil)
+      attributes = { "exception.type" => type, "exception.message" => message, "exception.stacktrace" => stacktrace }.compact
+      RailsObserve::Toolkit::SpanEvent.new(name: "exception", time: T0, attributes: attributes)
+    end
+
+    def trace(id, *spans)
+      RailsObserve::Toolkit::Trace.new(id: id.to_s.rjust(32, "0"), spans: spans, url: nil, raw: {})
+    end
+
+    def window
+      RailsObserve::Toolkit::Transport::TimeWindow.new(from: T0, to: T0 + 3600)
+    end
+  end
+end
+
+class Minitest::Test
+  include FakeAdapters::Factories
+end

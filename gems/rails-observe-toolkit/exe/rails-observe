@@ -1,0 +1,4 @@
+#!/usr/bin/env ruby
+require "rails_observe/toolkit/cli"
+
+exit RailsObserve::Toolkit::Cli::App.new.run(ARGV)

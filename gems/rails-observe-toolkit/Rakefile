@@ -1,0 +1,19 @@
+require "rake/testtask"
+
+# Unit tests only: they need no network beyond localhost.
+Rake::TestTask.new(:test) do |task|
+  task.libs << "test" << "lib"
+  task.test_files = FileList["test/**/*_test.rb"].exclude("test/integration/**/*")
+  task.warning = false
+end
+
+namespace :test do
+  # Needs a running Tempo and Prometheus: set TEMPO_URL and PROMETHEUS_URL (see README).
+  Rake::TestTask.new(:integration) do |task|
+    task.libs << "test" << "lib"
+    task.pattern = "test/integration/**/*_test.rb"
+    task.warning = false
+  end
+end
+
+task default: :test
