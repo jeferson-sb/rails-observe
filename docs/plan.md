@@ -139,6 +139,9 @@ Decisions made in the Inbox: Loki for logs; Sentry built against its documented 
   occurrences from traces **or** logs (`explain --from logs`, the `source` argument of the tool), and a test shows the same exception gives
   the same finding from either. The eval suite requires the seeded crash to be explained from the logs. Checked live. The interface needed
   one change: an occurrence was tied to a trace and became a reference.
+- [x] **Evals with the logs checks:** 13/13 on a run with the machine idle. A first run, with test suites running in the same Docker VM, scored 9/13: the two new log
+  checks passed but four deploy comparisons failed because every release after the baseline looked 3-5x slower on every endpoint, even the healthy control. The
+  idle rerun passed, which fits load as the cause, but it is two runs, not a proof; `bin/eval` now says to leave the machine idle.
 - [x] **4b, Sentry (`errors` capability, [ADR 0020](adr/0020-sentry-as-the-errors-backend.md)):** a read-only client (three organization-scoped GETs; the
   project endpoint is deprecated), the adapter, and `explain --from sentry` / `source: "sentry"` (issues with Sentry's own counts). One test
   shows the same exception gives the same finding from traces, logs and Sentry. **Built from Sentry's documentation and a fake server; never run

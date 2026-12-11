@@ -9,6 +9,9 @@
 #   EVAL_WARMUP_SECONDS=60 bin/eval
 #
 # It recreates the example app's web container once per scenario and restores it to its defaults at the end.
+# Leave the machine idle while it runs: it measures latency, and other work in the same Docker VM (test suites, builds) slows every
+# release after the baseline. One run with the tests going alongside scored 9/13 (every endpoint of even the healthy control looked 3x
+# slower than the baseline); the same code, rerun idle, scored 13/13.
 # Needs Docker running (Colima) and the example stack's Tempo, Prometheus and Loki (it starts them if they are down).
 # Exit status: 0 all checks passed, 1 a check failed, 2 some check could not be decided, 3 setup failed.
 set -euo pipefail
