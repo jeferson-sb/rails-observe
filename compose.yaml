@@ -1,0 +1,28 @@
+# Development environment for the gems, so no local Ruby is needed.
+#
+#   docker compose run --rm gems      # tests of the in-app gem (gems/rails-observe)
+#   docker compose run --rm toolkit   # tests of the toolkit (gems/rails-observe-toolkit)
+#   docker compose run --rm toolkit bundle exec rubocop
+#
+# Toolkit integration tests need the example app's observability stack running
+# (cd examples/ecommerce && docker compose up -d); see gems/rails-observe-toolkit/README.md.
+services:
+  gems:
+    image: ruby:3.4.13
+    working_dir: /work/gems/rails-observe
+    volumes:
+      - .:/work
+      - gems_bundle:/usr/local/bundle
+    command: sh -c "bundle install --quiet && bundle exec rake test"
+
+  toolkit:
+    image: ruby:3.4.13
+    working_dir: /work/gems/rails-observe-toolkit
+    volumes:
+      - .:/work
+      - toolkit_bundle:/usr/local/bundle
+    command: sh -c "bundle install --quiet && bundle exec rake test"
+
+volumes:
+  gems_bundle:
+  toolkit_bundle:

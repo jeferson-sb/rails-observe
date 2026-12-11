@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Runs the seeded-fault evals end to end: boots the example app as a series of releases (a healthy baseline, a
+# healthy control, and one release per fault), gives each real traffic, then scores the toolkit's analyzers
+# against what it recorded.
+#
+#   bin/eval                         # all scenarios, about 15 minutes
+#   EVAL_SCENARIOS="baseline n_plus_one" bin/eval
+#   EVAL_TRAFFIC_SECONDS=120 bin/eval
+#   EVAL_WARMUP_SECONDS=60 bin/eval
+#
+# It recreates the example app's web container once per scenario and restores it to its defaults at the end.
+# Needs Docker running (Colima) and the example stack's Tempo and Prometheus (it starts them if they are down).
+# Exit status: 0 all checks passed, 1 a check failed, 2 some check could not be decided, 3 setup failed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$ROOT/examples/ecommerce"
+TRAFFIC_SECONDS="${EVAL_TRAFFIC_SECONDS:-75}"
+SETTLE_SECONDS="${EVAL_SETTLE_SECONDS:-45}"
+# Every release is a freshly recreated development-mode container, so its first requests are slow (autoloading, cold
+# caches). Warm-up traffic runs first; it is not part of the timed traffic, but the scored window is wide, so it is not
+# hidden from the analyzers either. Ten seconds was too little: in one of five runs the baseline looked twice as slow as in
+# the others, and every comparison against it reported a false change. The baseline is the one release every other release is
+# judged against, so one unlucky window poisons the whole run; it gets twice the timed traffic to make its typical value steadier.
+WARMUP_SECONDS="${EVAL_WARMUP_SECONDS:-30}"
+SERVICE="ecommerce"
+NETWORK="ecommerce_default"
+
+# name:faults (comma separated). The baseline must come first; the others are judged against it.
+ALL_SCENARIOS="baseline: control: n_plus_one:n_plus_one slow_query:slow_query slow_checkout:slow_checkout coupon_crash:coupon_crash"
+
+log() { printf '[eval] %s\n' "$*" >&2; }
+die() { log "$*"; exit 3; }
+now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+command -v docker >/dev/null 2>&1 || export PATH="/opt/homebrew/opt/docker/bin:$PATH"
+command -v docker >/dev/null 2>&1 || die "docker not found"
+docker info >/dev/null 2>&1 || die "Docker is not running (try: colima start)"
+
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="$ROOT/tmp/eval/$RUN_ID"
+mkdir -p "$OUT"
+
+compose() { (cd "$APP" && docker compose "$@"); }
+
+wait_for_app() {
+  local waited=0
+  until compose exec -T web curl -sf -o /dev/null localhost:3000/up 2>/dev/null; do
+    waited=$((waited + 2))
+    [ "$waited" -le 180 ] || die "the app did not come up within 3 minutes"
+    sleep 2
+  done
+}
+
+json_array() {
+  local faults="$1" item out="" first=1
+  IFS=',' read -r -a items <<< "$faults"
+  for item in ${items[@]+"${items[@]}"}; do
+    [ -n "$item" ] || continue
+    [ "$first" -eq 1 ] || out="$out, "
+    out="$out\"$item\""
+    first=0
+  done
+  printf '[%s]' "$out"
+}
+
+sorted_csv() { tr ',' '\n' | grep -v '^$' | sort | paste -sd, - || true; }
+
+# Boots the app as one release with the given faults, and proves it has exactly those faults.
+boot_release() {
+  local release="$1" faults="$2" expected actual
+  GIT_SHA="$release" FAULTS="$faults" compose up -d --force-recreate web >/dev/null 2>&1 || die "could not start the app for $release"
+  wait_for_app
+  compose exec -T web bin/faults off >/dev/null 2>&1 || die "could not reset the fault file"
+  expected="$(printf '%s' "$faults" | sorted_csv)"
+  actual="$(compose exec -T web bin/faults list 2>/dev/null | awk '$1 == "ON" { print $2 }' | paste -sd, - | sorted_csv)"
+  [ "$expected" = "$actual" ] || die "faults on in $release are [$actual], expected [$expected]"
+}
+
+log "run $RUN_ID, output in tmp/eval/$RUN_ID"
+log "making sure the observability stack is up"
+compose up -d tempo prometheus grafana >/dev/null 2>&1 || die "could not start the observability stack"
+
+entries=""
+for spec in $ALL_SCENARIOS; do
+  name="${spec%%:*}"
+  faults="${spec#*:}"
+  if [ -n "${EVAL_SCENARIOS:-}" ]; then
+    case " $EVAL_SCENARIOS " in *" $name "*) ;; *) continue ;; esac
+  fi
+
+  release="eval-$RUN_ID-$name"
+  log "scenario $name: release $release, faults [${faults:-none}]"
+  boot_release "$release" "$faults"
+
+  compose exec -T web bin/traffic --duration "$WARMUP_SECONDS" >/dev/null 2>&1 || log "warm-up traffic failed (continuing)"
+  started="$(now_utc)"
+  duration="$TRAFFIC_SECONDS"
+  [ "$name" != "baseline" ] || duration=$((TRAFFIC_SECONDS * 2))
+  compose exec -T web bin/traffic --duration "$duration" > "$OUT/$name.traffic.txt" 2>&1 || die "traffic failed for $name; see $OUT/$name.traffic.txt"
+  ended="$(now_utc)"
+  sed 's/^/[eval]   /' "$OUT/$name.traffic.txt" >&2
+
+  [ -z "$entries" ] || entries="$entries,"
+  entries="$entries
+    { \"name\": \"$name\", \"release\": \"$release\", \"faults\": $(json_array "$faults"), \"started_at\": \"$started\", \"ended_at\": \"$ended\" }"
+done
+
+[ -n "$entries" ] || die "no scenario was selected"
+printf '{\n  "run_id": "%s",\n  "service": "%s",\n  "baseline": "baseline",\n  "scenarios": [%s\n  ]\n}\n' "$RUN_ID" "$SERVICE" "$entries" > "$OUT/manifest.json"
+
+log "restoring the example app to its defaults"
+compose up -d --force-recreate web >/dev/null 2>&1 || log "could not restore the app; run: cd examples/ecommerce && docker compose up -d --force-recreate web"
+
+log "waiting ${SETTLE_SECONDS}s for the last metrics to reach Prometheus"
+sleep "$SETTLE_SECONDS"
+
+log "scoring"
+set +e
+docker run --rm --network "$NETWORK" \
+  -v "$ROOT":/work -v rails-observe_toolkit_bundle:/usr/local/bundle -w /work/gems/rails-observe-toolkit \
+  -e TEMPO_URL=http://ecommerce-tempo:3200 -e PROMETHEUS_URL=http://ecommerce-prometheus:9090 \
+  -e SOURCE_ROOT=/work/examples/ecommerce \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+  ruby:3.4.13 sh -c "bundle install --quiet && ruby -Ilib -Ievals/lib evals/score.rb /work/tmp/eval/$RUN_ID/manifest.json /work/tmp/eval/$RUN_ID/results.json"
+status=$?
+set -e
+
+log "results: tmp/eval/$RUN_ID/results.json"
+exit "$status"

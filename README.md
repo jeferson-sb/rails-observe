@@ -1,0 +1,60 @@
+# rails-observe
+
+Proof of concept: let AI agents use a Rails app's logs, traces, metrics and errors to
+triage and pinpoint issues with the app's full context, while staying **read-only**.
+
+- `gems/rails-observe`: in-app gem that enriches telemetry (release tags, SQL spans, structured events, exception context). Its [CONTRACT.md](gems/rails-observe/CONTRACT.md) is what the toolkit relies on.
+- `gems/rails-observe-toolkit`: read-only access to Tempo and Prometheus: adapters, analyzers, a CLI, an MCP server, and `investigate`, where a model concludes from cited evidence and an incident memory recognises repeats.
+- `examples/ecommerce`: Rails 8.1 example app (Docker, OpenTelemetry, Tempo, Prometheus, Grafana, Kamal). It is the testbed.
+
+Design decisions are in [docs/adr](docs/adr); the phased plan is in [docs/plan.md](docs/plan.md).
+
+## Running the gems' tests
+
+```sh
+docker compose run --rm gems      # rails-observe (in-app)
+docker compose run --rm toolkit   # rails-observe-toolkit
+```
+
+## Using the CLI
+
+With the example stack running, no local Ruby needed:
+
+```sh
+bin/rails-observe doctor          # are the backends up, and is the data usable?
+bin/rails-observe slow            # slowest endpoints
+bin/rails-observe deploy-diff     # what got worse between the two newest releases
+bin/rails-observe explain         # failing requests: the exception, the code, who changed it
+bin/rails-observe investigate "why is checkout failing?"   # needs GEMINI_API_KEY; ADR 0018
+bin/rails-observe help
+```
+
+To let an AI agent use the same analyzers, register the MCP server (six read-only tools, see
+[ADR 0015](docs/adr/0015-mcp-server.md)) with your MCP client, for example in Claude Code's `.mcp.json`:
+
+```json
+{ "mcpServers": { "rails-observe": { "command": "/path/to/rails-observe/bin/rails-observe", "args": ["mcp"] } } }
+```
+
+See the [toolkit README](gems/rails-observe-toolkit/README.md#cli) and [ADR 0014](docs/adr/0014-cli.md). Output is redacted by default ([ADR 0017](docs/adr/0017-redaction.md)).
+
+## Running the evals
+
+Do the analyzers find the faults the example app can inject, and only those? One command boots the example app
+as a series of releases, gives them traffic and scores the toolkit (about 13 minutes; it recreates the app's
+container and restores it at the end):
+
+```sh
+bin/eval
+```
+
+See [ADR 0013](docs/adr/0013-seeded-fault-evals.md). Exit status: 0 all pass, 1 a check failed, 2 a check could not
+be decided, 3 setup failed. Results land in `tmp/eval/<run id>/`.
+
+## Running the example app
+
+No local Ruby needed; see [examples/ecommerce/README.md](examples/ecommerce/README.md).
+
+```sh
+cd examples/ecommerce && docker compose up -d
+```

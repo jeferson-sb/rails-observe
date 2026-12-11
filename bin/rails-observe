@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Runs the rails-observe CLI against the example app's stack, in a container, so no local Ruby is needed.
+#
+#   bin/rails-observe doctor
+#   bin/rails-observe slow --window 1h
+#   bin/rails-observe deploy-diff --evidence
+#   bin/rails-observe self-time "POST /orders" --min-duration-ms 300
+#   bin/rails-observe investigate "why is checkout failing?"   # needs GEMINI_API_KEY; see llm: in the settings
+#   bin/rails-observe help
+#
+# The example stack must be running (cd examples/ecommerce && docker compose up -d). Settings come from
+# examples/ecommerce/.rails-observe.yml.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+command -v docker >/dev/null 2>&1 || export PATH="/opt/homebrew/opt/docker/bin:$PATH"
+command -v docker >/dev/null 2>&1 || { echo "rails-observe: docker not found" >&2; exit 2; }
+docker network inspect ecommerce_default >/dev/null 2>&1 \
+  || { echo "rails-observe: the example stack is not running (cd examples/ecommerce && docker compose up -d)" >&2; exit 2; }
+
+# The checkout is mounted from the host, so its files belong to another user than the container's: tell git it may
+# read it (the same repository you work in, read-only commands only).
+# GEMINI_API_KEY is passed through by name (only if it is set on the host) for `investigate`; the value is never on a command line.
+# The toolkit's gem volume holds the gems `mcp`, `investigate` and the incident memory need (the other commands need no gems).
+# It is filled by `docker compose run --rm toolkit` at the monorepo root.
+exec docker run --rm -i --network ecommerce_default \
+  -v "$ROOT":/work -v rails-observe_toolkit_bundle:/usr/local/bundle -w /work/examples/ecommerce \
+  -e GEMINI_API_KEY \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+  ruby:3.4.13 ruby -I/work/gems/rails-observe-toolkit/lib /work/gems/rails-observe-toolkit/exe/rails-observe "$@"

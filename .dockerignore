@@ -1,0 +1,12 @@
+.git
+**/.git
+**/.bundle
+**/log/*
+**/tmp/*
+**/storage/*
+**/*.sqlite3
+**/node_modules
+**/config/master.key
+**/config/credentials/*.key
+**/.env*
+docs
