@@ -180,7 +180,7 @@ class DiagnosisEvalsTest < Minitest::Test
   end
 
   def runner(investigate:, confirm: ->(_id) { })
-    Evals::DiagnosisRunner.new(manifest: manifest, investigate: investigate, confirm: confirm, now: now)
+    Evals::DiagnosisRunner.new(manifest: manifest, investigate: investigate, confirm: confirm, now: now, sleeper: ->(_seconds) { })
   end
 
   def scripted(by_release)
@@ -255,6 +255,56 @@ class DiagnosisEvalsTest < Minitest::Test
     result = runner(investigate: scripted(answers)).call.find { |item| item.scenario == "control" }
 
     assert result.inconclusive?
+  end
+
+  def busy(message = "ServiceUnavailableError: This model is currently experiencing high demand")
+    -> { raise Investigation::ProviderError, message }
+  end
+
+  def test_a_busy_provider_is_waited_out_and_tried_again
+    attempts = 0
+    waited = []
+    flaky = ->(question:, window:, service:) do
+      release = question[/rel-\w+/]
+      next good_answers.fetch(release) unless release == "rel-slow_query"
+      (attempts += 1) < 3 ? raise(Investigation::ProviderError, "RateLimitError: slow down") : good_answers.fetch(release)
+    end
+
+    results = Evals::DiagnosisRunner.new(manifest: manifest, investigate: flaky, confirm: ->(_id) { }, now: now, sleeper: ->(seconds) { waited << seconds }).call
+
+    assert results.all?(&:pass?), results.reject(&:pass?).map(&:detail).inspect
+    assert_equal [ 30, 60 ], waited
+    assert_equal 3, attempts
+  end
+
+  def test_a_provider_that_keeps_refusing_ends_inconclusive_after_the_waits
+    waited = []
+    always = ->(question:, window:, service:) { raise Investigation::ProviderError, "RateLimitError: quota exceeded" }
+
+    results = Evals::DiagnosisRunner.new(manifest: manifest, investigate: always, confirm: ->(_id) { }, now: now, only: [ "control" ], sleeper: ->(seconds) { waited << seconds }).call
+
+    assert results.all?(&:inconclusive?)
+    assert_equal [ 30, 60 ], waited
+  end
+
+  def test_an_error_that_is_not_about_load_is_not_retried
+    waited = []
+    bad_key = ->(question:, window:, service:) { raise Investigation::ProviderError, "UnauthorizedError: API key not valid" }
+
+    results = Evals::DiagnosisRunner.new(manifest: manifest, investigate: bad_key, confirm: ->(_id) { }, now: now, only: [ "control" ], sleeper: ->(seconds) { waited << seconds }).call
+
+    assert results.all?(&:inconclusive?)
+    assert_empty waited
+  end
+
+  def test_only_the_named_scenarios_run
+    asked = []
+    investigate = ->(question:, window:, service:) { asked << question[/rel-\w+/]; good_answers.fetch(question[/rel-\w+/]) }
+
+    results = Evals::DiagnosisRunner.new(manifest: manifest, investigate: investigate, confirm: ->(_id) { }, now: now, only: [ "control", "slow_query" ]).call
+
+    assert_equal %w[rel-control rel-slow_query], asked
+    assert_equal %w[control slow_query], results.map(&:scenario).uniq
   end
 
   def test_the_scorecard_exit_code_follows_the_results

@@ -5,6 +5,7 @@
 #   export GEMINI_API_KEY=...            # in the shell you run this from; it is passed into the container by name
 #   bin/eval                             # once, to record a run (about 15 minutes); it stays usable for 6 hours
 #   bin/eval-investigate                 # the newest recorded run; or: bin/eval-investigate tmp/eval/<run id>/manifest.json
+#   EVAL_SCENARIOS="coupon_crash control" bin/eval-investigate   # only some scenarios, to fit a small request quota
 #
 # It calls the model provider named in examples/ecommerce/.rails-observe.yml and sends the example app's findings to it, about
 # six investigations (roughly 25 000 tokens each at the first real run). Exit status: 0 all passed, 1 a check failed, 2 a check
@@ -30,7 +31,7 @@ echo "[eval-investigate] run $(basename "$RUN_DIR")" >&2
 # GEMINI_API_KEY is passed by name, so the value is never on a command line.
 exec docker run --rm --network ecommerce_default \
   -v "$ROOT":/work -v rails-observe_toolkit_bundle:/usr/local/bundle -w /work/examples/ecommerce \
-  -e GEMINI_API_KEY \
+  -e GEMINI_API_KEY -e EVAL_SCENARIOS \
   -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
   ruby:3.4.13 ruby -I/work/gems/rails-observe-toolkit/lib -I/work/gems/rails-observe-toolkit/evals/lib \
   /work/gems/rails-observe-toolkit/evals/investigate.rb "/work/${MANIFEST#"$ROOT"/}" "/work/${RUN_DIR#"$ROOT"/}/diagnosis-results.json"

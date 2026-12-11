@@ -5,7 +5,7 @@
 #   ruby -Ilib -Ievals/lib evals/investigate.rb path/to/manifest.json [results.json]
 #
 # Run from the example app's directory (or set RAILS_OBSERVE_CONFIG) so its .rails-observe.yml supplies the backends and the llm
-# settings. Memory is a throwaway file. Exit status: 0 all passed, 1 a check failed, 2 some check could not be decided.
+# settings. EVAL_SCENARIOS="coupon_crash control" runs only those (a free tier allows few requests). Memory is a throwaway file. Exit status: 0 all passed, 1 a check failed, 2 some check could not be decided.
 require "rails_observe/evals"
 require "rails_observe/toolkit/cli"
 require "rails_observe/toolkit/mcp"
@@ -36,7 +36,12 @@ Dir.mktmpdir("rails-observe-eval-memory") do |dir|
   end
   confirm = ->(incident_id) { store.give_feedback(incident_id, verdict: "confirmed", cause: "confirmed by the eval, standing in for a person") }
 
-  scorecard = RailsObserve::Evals::Scorecard.new(RailsObserve::Evals::DiagnosisRunner.new(manifest: manifest, investigate: investigate, confirm: confirm).call)
+  runner = begin
+    RailsObserve::Evals::DiagnosisRunner.new(manifest: manifest, investigate: investigate, confirm: confirm, only: ENV["EVAL_SCENARIOS"]&.split)
+  rescue RailsObserve::Evals::InvalidManifest => error
+    abort error.message # for example a run older than the 6 hours an analysis window may span
+  end
+  scorecard = RailsObserve::Evals::Scorecard.new(runner.call)
   puts scorecard
   File.write(results_path, JSON.pretty_generate(scorecard.to_h)) if results_path
   store.close

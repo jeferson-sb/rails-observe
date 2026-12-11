@@ -17,12 +17,16 @@ end
 
 toolkit = RailsObserve::Toolkit
 source = ENV["SOURCE_ROOT"] && toolkit::Source::Checkout.new(root: ENV["SOURCE_ROOT"])
-runner = RailsObserve::Evals::Runner.new(
-  manifest: manifest,
-  metrics: toolkit::Adapters::Prometheus.new(toolkit::Prometheus::Client.build(url: ENV.fetch("PROMETHEUS_URL"))),
-  traces: toolkit::Adapters::Tempo.new(toolkit::Tempo::Client.build(url: ENV.fetch("TEMPO_URL"))),
-  source: source
-)
+runner = begin
+  RailsObserve::Evals::Runner.new(
+    manifest: manifest,
+    metrics: toolkit::Adapters::Prometheus.new(toolkit::Prometheus::Client.build(url: ENV.fetch("PROMETHEUS_URL"))),
+    traces: toolkit::Adapters::Tempo.new(toolkit::Tempo::Client.build(url: ENV.fetch("TEMPO_URL"))),
+    source: source
+  )
+rescue RailsObserve::Evals::InvalidManifest => error
+  abort error.message
+end
 scorecard = RailsObserve::Evals::Scorecard.new(runner.call)
 
 puts scorecard

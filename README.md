@@ -56,7 +56,10 @@ app's findings to the provider and costs tokens), without redoing the 15 minutes
 
 ```sh
 bin/eval-investigate        # the newest recorded run, usable for 6 hours
+EVAL_SCENARIOS="coupon_crash control" bin/eval-investigate   # only some, to fit a small request quota
 ```
+
+A full run is about 40 model requests, so a free tier's daily quota may not cover it.
 
 For each seeded fault the leading hypothesis must cite the finding that shows it, the healthy control must not be blamed, and a
 confirmed incident must be recalled on a repeat. A provider error makes a check inconclusive, never a pass.

@@ -7,16 +7,28 @@ module RailsObserve
     #
     # A provider or backend failure makes a scenario inconclusive, not failed: the model was not given a chance. An answer
     # the model produced but that could not be used is the model's failure, and fails.
+    #
+    # A provider that says it is busy or that a rate limit was hit is waited out and tried again, a couple of times: a free tier
+    # allows only a few requests a minute. If it still refuses, the scenario is inconclusive, never a pass.
     class DiagnosisRunner
-      def initialize(manifest:, investigate:, confirm:, now: Time.now)
+      TRANSIENT = /RateLimit|ServiceUnavailable|Overloaded|high demand|quota/i
+      RETRY_WAITS = [ 30, 60 ].freeze
+
+      # only: scenario names to run (default all), so a run can fit a small request quota.
+      def initialize(manifest:, investigate:, confirm:, now: Time.now, only: nil, waits: RETRY_WAITS, sleeper: Kernel.method(:sleep))
         @manifest = manifest
         @investigate = investigate
         @confirm = confirm
         @window = manifest.window(now: now)
+        @only = only
+        @waits = waits
+        @sleeper = sleeper
       end
 
       def call
-        @manifest.candidates.flat_map { |run| results_for(run) }
+        runs = @manifest.candidates
+        runs = runs.select { |run| @only.include?(run.name) } if @only
+        runs.flat_map { |run| results_for(run) }
       end
 
       private
@@ -42,7 +54,16 @@ module RailsObserve
         end
 
         def investigate(run)
-          @investigate.call(question: question(run), window: @window, service: @manifest.service)
+          attempts = 0
+          begin
+            @investigate.call(question: question(run), window: @window, service: @manifest.service)
+          rescue Toolkit::Investigation::ProviderError => error
+            raise unless error.message.match?(TRANSIENT) && attempts < @waits.size
+
+            @sleeper.call(@waits[attempts])
+            attempts += 1
+            retry
+          end
         end
 
         # It names the two releases to compare and never the fault.
