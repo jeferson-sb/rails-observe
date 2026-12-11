@@ -51,6 +51,16 @@ bin/eval
 See [ADR 0013](docs/adr/0013-seeded-fault-evals.md). Exit status: 0 all pass, 1 a check failed, 2 a check could not
 be decided, 3 setup failed. Results land in `tmp/eval/<run id>/`.
 
+To score what a **model** concludes from that recorded run (needs `GEMINI_API_KEY` exported in your shell; it sends the example
+app's findings to the provider and costs tokens), without redoing the 15 minutes of traffic:
+
+```sh
+bin/eval-investigate        # the newest recorded run, usable for 6 hours
+```
+
+For each seeded fault the leading hypothesis must cite the finding that shows it, the healthy control must not be blamed, and a
+confirmed incident must be recalled on a repeat. A provider error makes a check inconclusive, never a pass.
+
 ## Running the example app
 
 No local Ruby needed; see [examples/ecommerce/README.md](examples/ecommerce/README.md).

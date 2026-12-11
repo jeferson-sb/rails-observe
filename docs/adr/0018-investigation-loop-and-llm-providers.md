@@ -68,5 +68,8 @@ example app, which holds fake data.
   structure, never by running the text patterns over serialized JSON, which can cut through its quoting (found by a test).
 - `max_total_tokens` is checked between the explore and conclude calls, not inside them; the rounds and calls caps bound the
   exploring, and the output cap bounds each reply.
+- Diagnosis quality is measured by `bin/eval-investigate` on a recorded eval run: the leading hypothesis must cite the finding that
+  shows the seeded fault, a healthy release must not be blamed, a confirmed incident must be recalled on a repeat. It judges the
+  evidence cited, not the wording, and a provider failure is inconclusive, never a pass. One sample per scenario is noisy; repeat it.
 - A live Gemini run needs the user's key and costs tokens; the automated tests use a scripted fake and a fake Gemini
   server on localhost (which exercises the real `ruby_llm` code path) and spend nothing.

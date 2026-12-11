@@ -149,10 +149,14 @@ findings sent to a model only for the example app for now ([ADR 0018](adr/0018-i
   stored is redacted first.
 - [x] Tested without a key: 565 toolkit tests, including the real `ruby_llm` path against a fake Gemini on localhost, and a live
   run through the real CLI, Tempo and Prometheus with a scripted provider (investigate, confirm, investigate again: recalled).
-- [ ] **Not yet run against a real model**: needs the user's `GEMINI_API_KEY`. Open until then: how well a real model follows the
-  schema and the citation rule, and what an investigation costs.
-- [ ] Eval suite for diagnosis quality, including a repeat incident that should be recalled. Waits for the first real runs, so the
-  checks measure what the model actually does. 
+- [x] First real run (Gemini, `gemini-flash-latest`, the seeded `coupon_crash`): correct cause, three real citations, none invented,
+  24,861 tokens. It repeated tool calls and spent most of the call budget, so the loop is wasteful. One easy case proves little:
+  the other faults and the control are what `bin/eval-investigate` measures.
+- [x] Eval suite for diagnosis quality (`bin/eval-investigate`, scored on a recorded `bin/eval` run): the leading hypothesis must be at
+  least medium confidence and cite the finding that shows the seeded fault; the healthy control must not be blamed; a confirmed
+  incident must be recalled on a repeat. The question names the two releases, never the fault. Judged by the evidence cited, not
+  the model's wording. Tested with canned diagnoses (26 tests) and smoke-tested live with a fake key (every check inconclusive,
+  none passed). **Not yet run with a real key.** 
 - [x] Deploy-comparison noise in `bin/eval`: one run scored 9/11 (and an earlier one 7/9) because the baseline, which every release is
   judged against, was measured on a slow window (`GET /products` p95 63 ms against 26-32 ms in the other four runs), so every
   comparison reported a false change. The warm-up is now 30 s (was 10) and the baseline gets twice the timed traffic. Three
