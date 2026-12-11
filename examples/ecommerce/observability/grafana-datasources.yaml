@@ -25,3 +25,16 @@ datasources:
         datasourceUid: prometheus
       tracesToMetrics:
         datasourceUid: prometheus
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://ecommerce-loki:3100
+    jsonData:
+      # Each event carries its trace id: link it to the trace in Tempo.
+      derivedFields:
+        - name: trace_id
+          matcherRegex: '"trace_id":"(\w+)"'
+          url: '$${__value.raw}'
+          datasourceUid: tempo

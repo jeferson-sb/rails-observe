@@ -52,6 +52,37 @@ services:
       default:
         aliases: [ ecommerce-prometheus ]
 
+  loki:
+    image: grafana/loki:3.5.5
+    command: [ "-config.file=/etc/loki/loki.yaml" ]
+    user: root
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki:/loki
+    networks:
+      default:
+        aliases: [ ecommerce-loki ]
+
+  # Ships the app's JSON events (log/events.jsonl) to Loki.
+  alloy:
+    image: grafana/alloy:v1.10.0
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - ./log:/var/log/app:ro
+      - alloy:/var/lib/alloy/data
+    depends_on:
+      - loki
+    networks:
+      default:
+        aliases: [ ecommerce-alloy ]
+
   grafana:
     image: grafana/grafana:12.2.0
     ports:
@@ -70,4 +101,6 @@ volumes:
   bundle:
   tempo:
   prometheus:
+  loki:
+  alloy:
   grafana:

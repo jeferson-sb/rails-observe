@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # Scores the analyzers against a run recorded by bin/eval.
 #
-#   TEMPO_URL=... PROMETHEUS_URL=... ruby -Ilib -Ievals/lib evals/score.rb path/to/manifest.json [results.json]
+#   TEMPO_URL=... PROMETHEUS_URL=... [LOKI_URL=...] ruby -Ilib -Ievals/lib evals/score.rb path/to/manifest.json [results.json]
 #
 # Exit status: 0 all checks passed, 1 a check failed, 2 some check could not be decided (no data).
 require "rails_observe/evals"
@@ -17,12 +17,13 @@ end
 
 toolkit = RailsObserve::Toolkit
 source = ENV["SOURCE_ROOT"] && toolkit::Source::Checkout.new(root: ENV["SOURCE_ROOT"])
+logs = ENV["LOKI_URL"] && toolkit::Adapters::Loki.new(toolkit::Loki::Client.build(url: ENV["LOKI_URL"]))
 runner = begin
   RailsObserve::Evals::Runner.new(
     manifest: manifest,
     metrics: toolkit::Adapters::Prometheus.new(toolkit::Prometheus::Client.build(url: ENV.fetch("PROMETHEUS_URL"))),
     traces: toolkit::Adapters::Tempo.new(toolkit::Tempo::Client.build(url: ENV.fetch("TEMPO_URL"))),
-    source: source
+    logs: logs, source: source
   )
 rescue RailsObserve::Evals::InvalidManifest => error
   abort error.message

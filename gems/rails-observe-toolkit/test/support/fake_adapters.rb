@@ -56,6 +56,22 @@ module FakeAdapters
     end
   end
 
+  class Logs < RailsObserve::Toolkit::Adapters::Base
+    CAPABILITIES = %i[logs].freeze
+
+    attr_reader :calls
+
+    def initialize(events: [])
+      @events = events
+      @calls = []
+    end
+
+    def search_logs(**arguments)
+      @calls << arguments
+      @events.first(arguments.fetch(:limit, 100))
+    end
+  end
+
   module Factories
     def series(name:, labels:, values:, unit: "ms", step: 60)
       points = values.each_with_index.map { |value, index| [ T0 + (index * step), value.to_f ] }
@@ -82,6 +98,14 @@ module FakeAdapters
     def exception_event(type, message, stacktrace = nil)
       attributes = { "exception.type" => type, "exception.message" => message, "exception.stacktrace" => stacktrace }.compact
       RailsObserve::Toolkit::SpanEvent.new(name: "exception", time: T0, attributes: attributes)
+    end
+
+    # An event as the Loki adapter returns it. `payload` is the event's attributes.
+    def log_event(event, payload: {}, trace_id: nil, release: "v1", at: 0, severity: nil)
+      RailsObserve::Toolkit::LogEvent.new(
+        time: T0 + at, service: "shop", release: release, event: event, severity: severity || (event == "exception.reported" ? "error" : "info"),
+        trace_id: trace_id, span_id: nil, body: "", attributes: payload, query: '{service="shop", event="exception.reported"}', url: nil, raw: {}
+      )
     end
 
     def trace(id, *spans)

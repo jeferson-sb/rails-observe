@@ -38,6 +38,31 @@ module RailsObserve
         private_class_method :duration
       end
 
+      # Builds LogQL for Loki: a stream selector on the labels the shipper sets (service, release, event), then filters on the line.
+      # Every supplied value is quoted by Quoting.string, so nothing a caller passes can end a string and add to the query.
+      module LogQL
+        TRACE_ID = /\A\h{1,32}\z/
+
+        def self.events(service:, release: nil, event: nil, trace_id: nil, contains: nil)
+          raise InvalidQuery, "service is required to search logs" if service.nil?
+
+          matchers = [ "service=#{Quoting.string(service, what: 'service')}" ]
+          matchers << "release=#{Quoting.string(release, what: 'release')}" if release
+          matchers << "event=#{Quoting.string(event, what: 'event')}" if event
+          query = "{#{matchers.join(', ')}}"
+          query += " |= #{Quoting.string(contains, what: 'contains')}" if contains
+          query += %( | json trace_id="trace_id" | __error__="" | trace_id=#{Quoting.string(trace_id, what: 'trace_id')}) if trace_id && valid_trace_id!(trace_id)
+          query
+        end
+
+        def self.valid_trace_id!(trace_id)
+          raise InvalidQuery, "a trace id is a string of 1 to 32 hex characters" unless trace_id.is_a?(String) && TRACE_ID.match?(trace_id)
+
+          true
+        end
+        private_class_method :valid_trace_id!
+      end
+
       # Builds PromQL over the span metrics Tempo's generator writes (traces_spanmetrics_*). Only
       # requests (server spans) are considered, and only the labels below can be grouped or filtered by.
       module PromQL

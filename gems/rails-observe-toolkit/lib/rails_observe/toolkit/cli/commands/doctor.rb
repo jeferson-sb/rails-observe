@@ -33,8 +33,28 @@ module RailsObserve
               tempo = readiness(checks, "tempo", context.backends.tempo_configured?, wait) { context.backends.tempo_client }
               checks.concat(UNUSABLE.include?(prometheus) ? [ skipped("span metrics", "prometheus is #{prometheus}") ] : span_metric_checks)
               checks.concat(UNUSABLE.include?(tempo) ? [ skipped("traces", "tempo is #{tempo}") ] : trace_checks)
+              checks.concat(log_checks_for(checks, wait)) if context.backends.loki_configured?
               checks << source_check
               checks << skipped("credentials", "whether the tokens are read-only cannot be checked from here; use read-only tokens (ADR 0003)")
+            end
+
+            # Logs are optional: these checks run only when Loki is configured.
+            def log_checks_for(checks, wait)
+              loki = readiness(checks, "loki", true, wait) { context.backends.loki_client }
+              return [ skipped("logs", "loki is #{loki}") ] if UNUSABLE.include?(loki)
+
+              log_checks
+            end
+
+            def log_checks
+              window = Transport::TimeWindow.last(TRACE_LOOKBACK, now: context.now)
+              events = context.backends.logs.search_logs(window: window, service: context.config.service, limit: 50)
+              return [ Check.new("logs", :warn, "no events in the last hour; is the log shipper running, and does the app write events (config.rails_observe.event_destination)?") ] if events.empty?
+
+              count = events.size == 50 ? "50+" : events.size.to_s
+              [ Check.new("logs", :ok, "found #{count} events, such as #{events.map(&:event).compact.tally.max_by(&:last)&.first}") ]
+            rescue Toolkit::Error => error
+              [ Check.new("logs", :fail, error.message) ]
             end
 
             # `explain` works without a checkout, but shows no code, blame or history.

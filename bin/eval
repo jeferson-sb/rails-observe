@@ -9,7 +9,7 @@
 #   EVAL_WARMUP_SECONDS=60 bin/eval
 #
 # It recreates the example app's web container once per scenario and restores it to its defaults at the end.
-# Needs Docker running (Colima) and the example stack's Tempo and Prometheus (it starts them if they are down).
+# Needs Docker running (Colima) and the example stack's Tempo, Prometheus and Loki (it starts them if they are down).
 # Exit status: 0 all checks passed, 1 a check failed, 2 some check could not be decided, 3 setup failed.
 set -euo pipefail
 
@@ -79,7 +79,7 @@ boot_release() {
 
 log "run $RUN_ID, output in tmp/eval/$RUN_ID"
 log "making sure the observability stack is up"
-compose up -d tempo prometheus grafana >/dev/null 2>&1 || die "could not start the observability stack"
+compose up -d tempo prometheus loki alloy grafana >/dev/null 2>&1 || die "could not start the observability stack"
 
 entries=""
 for spec in $ALL_SCENARIOS; do
@@ -119,7 +119,7 @@ log "scoring"
 set +e
 docker run --rm --network "$NETWORK" \
   -v "$ROOT":/work -v rails-observe_toolkit_bundle:/usr/local/bundle -w /work/gems/rails-observe-toolkit \
-  -e TEMPO_URL=http://ecommerce-tempo:3200 -e PROMETHEUS_URL=http://ecommerce-prometheus:9090 \
+  -e TEMPO_URL=http://ecommerce-tempo:3200 -e PROMETHEUS_URL=http://ecommerce-prometheus:9090 -e LOKI_URL=http://ecommerce-loki:3100 \
   -e SOURCE_ROOT=/work/examples/ecommerce \
   -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
   ruby:3.4.13 sh -c "bundle install --quiet && ruby -Ilib -Ievals/lib evals/score.rb /work/tmp/eval/$RUN_ID/manifest.json /work/tmp/eval/$RUN_ID/results.json"

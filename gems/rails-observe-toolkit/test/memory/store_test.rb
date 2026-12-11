@@ -1,4 +1,5 @@
 require "test_helper"
+require "sqlite3"
 
 class MemoryStoreTest < Minitest::Test
   Memory = RailsObserve::Toolkit::Memory

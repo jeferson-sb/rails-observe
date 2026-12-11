@@ -10,6 +10,7 @@ module RailsObserve
 
       # The whole tool surface of the MCP server (ADR 0003: only queries, only reads).
       module Catalog
+        EXCEPTION_SOURCES = %w[traces logs].freeze
         WINDOW = { type: "string", description: "How far back to look, ending now: a number and a unit (90s, 15m, 2h; at most 6h). Default 1h." }.freeze
         SERVICE = { type: "string", description: "Service name. Defaults to the one in the settings." }.freeze
         RELEASE = { type: "string", description: "Only requests served by this release (see list_releases)." }.freeze
@@ -116,25 +117,47 @@ module RailsObserve
             name: "explain_exceptions",
             description: "Explain failing requests: group the exceptions recorded on failed requests, find the line of the app's own code where each starts, " \
               "and, when a source checkout is configured, show that code, who last changed it and the file's recent history. " \
-              "Exception messages are cleaned of obvious personal data. Pass trace_id to explain one trace.",
+              "Exception messages are cleaned of obvious personal data. Pass trace_id to explain one trace. " \
+              "By default exceptions come from failed requests in the traces; source \"logs\" reads the app's exception.reported events instead (needs a logs backend).",
             properties: { window: WINDOW, service: SERVICE, endpoint: ENDPOINT, release: RELEASE,
-                          trace_id: { type: "string", description: "Explain this one trace instead of searching for failed requests." },
-                          sample: { type: "integer", description: "Failed requests to examine (1 to 20). Default 10." },
+                          source: { type: "string", enum: EXCEPTION_SOURCES, description: "Where exceptions are read from: traces (default, failed requests) or logs (exception.reported events)." },
+                          trace_id: { type: "string", description: "Explain this one trace instead of searching for failed requests. Traces only." },
+                          sample: { type: "integer", description: "Failed requests (traces) to examine, 1 to 20, default 10; for logs, events to read, 1 to 200, default 100." },
                           limit: { type: "integer", description: "Most distinct exceptions to list (1 to 10). Default 5." } },
             required: [],
             handler: lambda { |arguments, context|
-              explainer = Analyzers::ExplainExceptions.new(traces: context.backends.traces, source: context.backends.source, path_prefix: context.config.source_path_prefix)
-              trace_id = arguments.string(:trace_id)
-              report = if trace_id
-                explainer.for_trace(context.backends.traces.get_trace(trace_id))
-              else
-                explainer.for_endpoint(
-                  window: window_for(arguments, context), service: service_for(arguments, context), endpoint: arguments.string(:endpoint), release: arguments.string(:release),
-                  sample: arguments.integer(:sample, default: 10, range: 1..20), limit: arguments.integer(:limit, default: 5, range: 1..10)
-                )
-              end
+              report = explain_report(arguments, context)
               report_envelope("explain_exceptions", arguments, context, report)
             }
+          )
+        end
+
+        def self.explain_report(arguments, context)
+          source = arguments.string(:source) || "traces"
+          raise InvalidQuery, "source must be one of #{EXCEPTION_SOURCES.join(', ')}" unless EXCEPTION_SOURCES.include?(source)
+
+          source == "logs" ? explain_from_logs(arguments, context) : explain_from_traces(arguments, context)
+        end
+
+        def self.explain_from_traces(arguments, context)
+          explainer = Analyzers::ExplainExceptions.new(traces: context.backends.traces, source: context.backends.source, path_prefix: context.config.source_path_prefix)
+          trace_id = arguments.string(:trace_id)
+          return explainer.for_trace(context.backends.traces.get_trace(trace_id)) if trace_id
+
+          explainer.for_endpoint(
+            window: window_for(arguments, context), service: service_for(arguments, context), endpoint: arguments.string(:endpoint), release: arguments.string(:release),
+            sample: arguments.integer(:sample, default: 10, range: 1..20), limit: arguments.integer(:limit, default: 5, range: 1..10)
+          )
+        end
+
+        # Events have no endpoint to filter by and no trace to fetch, so those two arguments are refused rather than quietly ignored.
+        def self.explain_from_logs(arguments, context)
+          raise InvalidQuery, "trace_id and endpoint work only with source traces" if arguments.string(:trace_id) || arguments.string(:endpoint)
+
+          explainer = Analyzers::ExplainExceptions.new(logs: context.backends.logs, source: context.backends.source, path_prefix: context.config.source_path_prefix)
+          explainer.for_logs(
+            window: window_for(arguments, context), service: service_for(arguments, context), release: arguments.string(:release),
+            sample: arguments.integer(:sample, default: 100, range: 1..200), limit: arguments.integer(:limit, default: 5, range: 1..10)
           )
         end
 
@@ -151,7 +174,7 @@ module RailsObserve
           redacted = context.config.redaction_policy.report(report)
           Envelope.build(command: command, window: window_for(arguments, context), service: service_for(arguments, context), result: redacted.to_h)
         end
-        private_class_method :window_for, :service_for, :report_envelope
+        private_class_method :window_for, :service_for, :report_envelope, :explain_report, :explain_from_traces, :explain_from_logs
       end
     end
   end

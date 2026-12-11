@@ -35,7 +35,7 @@ module RailsObserve
       #     path: tmp/rails-observe-memory.sqlite3   # where `investigate` remembers incidents
       #
       # Secrets never go in the file: only the names of the environment variables that hold them.
-      # TEMPO_URL and PROMETHEUS_URL in the environment override the URLs, so one file works on a laptop and in CI.
+      # TEMPO_URL, PROMETHEUS_URL and LOKI_URL in the environment override the URLs, so one file works on a laptop and in CI.
       class Config
         FILENAME = ".rails-observe.yml".freeze
         KEYS = %w[service backends audit_log max_calls read_timeout trace_url_template source_root source_path_prefix redaction llm memory].freeze
@@ -45,15 +45,15 @@ module RailsObserve
         DEFAULT_MEMORY_PATH = "tmp/rails-observe-memory.sqlite3".freeze
         REDACTION_KEYS = %w[keys patterns emails].freeze
         MAX_PATTERN_LENGTH = 500
-        BACKENDS = %w[tempo prometheus].freeze
+        BACKENDS = %w[tempo prometheus loki].freeze
         BACKEND_KEYS = %w[url headers_env].freeze
-        URL_OVERRIDES = { "tempo" => "TEMPO_URL", "prometheus" => "PROMETHEUS_URL" }.freeze
+        URL_OVERRIDES = { "tempo" => "TEMPO_URL", "prometheus" => "PROMETHEUS_URL", "loki" => "LOKI_URL" }.freeze
         DEFAULTS = { max_calls: 40, read_timeout: 15 }.freeze
 
         Backend = Data.define(:url, :headers)
 
         # What hides sensitive values in everything the toolkit prints or returns (see Toolkit::Redaction).
-        attr_reader :path, :service, :tempo, :prometheus, :audit_log_path, :max_calls, :read_timeout, :trace_url_template, :source_root, :source_path_prefix, :redaction_policy, :llm, :memory_path
+        attr_reader :path, :service, :tempo, :prometheus, :loki, :audit_log_path, :max_calls, :read_timeout, :trace_url_template, :source_root, :source_path_prefix, :redaction_policy, :llm, :memory_path
 
         # Reads the file if there is one. With none, the environment alone can configure the backends.
         def self.load(path: nil, env: ENV, cwd: Dir.pwd)
@@ -92,6 +92,7 @@ module RailsObserve
           reject_unknown_keys(backends, BACKENDS, "backends")
           @tempo = backend("tempo", backends["tempo"], env)
           @prometheus = backend("prometheus", backends["prometheus"], env)
+          @loki = backend("loki", backends["loki"], env)
         end
 
         # The model provider's key, read from the environment variable the settings name. Only `investigate` asks for it, so

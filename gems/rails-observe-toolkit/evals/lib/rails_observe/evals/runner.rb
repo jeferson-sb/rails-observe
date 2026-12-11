@@ -4,10 +4,11 @@ module RailsObserve
     # analyzer failure, so transport errors make that check inconclusive instead of failing it.
     class Runner
       # source: a Toolkit::Source::Checkout of the example app, for the checks that read code (or nil).
-      def initialize(manifest:, metrics:, traces:, source: nil, path_prefix: "/rails", now: Time.now)
+      def initialize(manifest:, metrics:, traces:, logs: nil, source: nil, path_prefix: "/rails", now: Time.now)
         @manifest = manifest
         @metrics = metrics
         @traces = traces
+        @logs = logs
         @source = source
         @path_prefix = path_prefix
         @window = manifest.window(now: now)
@@ -23,7 +24,7 @@ module RailsObserve
           return [ no_expectations(run) ] unless expectations
 
           context = Context.new(
-            metrics: @metrics, traces: @traces, window: @window, service: @manifest.service, baseline: @manifest.baseline_run.release,
+            metrics: @metrics, traces: @traces, logs: @logs, window: @window, service: @manifest.service, baseline: @manifest.baseline_run.release,
             release: run.release, source: @source, path_prefix: @path_prefix
           )
           expectations.map { |expectation| run_one(expectation, context, run.name) }

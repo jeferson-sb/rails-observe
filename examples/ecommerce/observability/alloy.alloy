@@ -1,0 +1,40 @@
+// Grafana Alloy: ships the app's structured events (JSON lines) to Loki.
+//
+// In development the app writes them to log/events.jsonl (config.rails_observe.event_destination), mounted read-only here, so no
+// Docker socket is needed. In production they go to stdout and Alloy would read the container logs instead (not set up here).
+//
+// Only a few low-cardinality fields become labels. trace_id stays in the line: as a label it would create a stream per trace.
+
+local.file_match "events" {
+  path_targets = [{ "__path__" = "/var/log/app/events.jsonl", "job" = "rails-events" }]
+}
+
+loki.source.file "events" {
+  targets       = local.file_match.events.targets
+  forward_to    = [loki.process.events.receiver]
+  // The file already holds a long history; only new events are shipped.
+  tail_from_end = true
+}
+
+loki.process "events" {
+  stage.json {
+    expressions = { service = "service", release = "release", environment = "environment", event = "name", ts = "timestamp" }
+  }
+
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+
+  stage.labels {
+    values = { service = "", release = "", environment = "", event = "" }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://ecommerce-loki:3100/loki/api/v1/push"
+  }
+}

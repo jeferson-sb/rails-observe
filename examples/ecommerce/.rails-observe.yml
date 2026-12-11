@@ -1,7 +1,7 @@
 # Settings for the rails-observe CLI against this app's observability stack.
 # The URLs are the Docker network names, because bin/rails-observe (at the monorepo root) runs the CLI in a
 # container on that network. From another machine, point them at your own Tempo and Prometheus, or set
-# TEMPO_URL and PROMETHEUS_URL in the environment, which override these.
+# TEMPO_URL, PROMETHEUS_URL and LOKI_URL in the environment, which override these.
 service: ecommerce
 
 backends:
@@ -9,6 +9,8 @@ backends:
     url: http://ecommerce-tempo:3200
   prometheus:
     url: http://ecommerce-prometheus:9090
+  loki:
+    url: http://ecommerce-loki:3100
 
 # The app's source, for `explain` to show the failing code, who changed it and the file's history. Relative to this
 # file. File names in traces start with the path where the app runs in production (/rails in its image).

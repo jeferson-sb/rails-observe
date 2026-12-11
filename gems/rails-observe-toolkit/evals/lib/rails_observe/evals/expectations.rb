@@ -2,10 +2,11 @@ module RailsObserve
   module Evals
     # What an expectation needs to run: the adapters, the analysis window, and which release to judge against
     # which baseline.
-    Context = Data.define(:metrics, :traces, :window, :service, :baseline, :release, :source, :path_prefix) do
-      # source: a Toolkit::Source::Checkout of the app, or nil; path_prefix: where the app lives in the container.
-      def initialize(source: nil, path_prefix: "/rails", **rest)
-        super(source: source, path_prefix: path_prefix, **rest)
+    Context = Data.define(:metrics, :traces, :logs, :window, :service, :baseline, :release, :source, :path_prefix) do
+      # source: a Toolkit::Source::Checkout of the app, or nil; path_prefix: where the app lives in the container; logs: a logs
+      # adapter, or nil (the checks that need it are then inconclusive).
+      def initialize(source: nil, path_prefix: "/rails", logs: nil, **rest)
+        super(source: source, path_prefix: path_prefix, logs: logs, **rest)
       end
     end
 
@@ -195,6 +196,58 @@ module RailsObserve
             return fail_with("the failing line shown was #{failing_line[:text].strip.inspect}") unless failing_line[:text].include?(@code_includes)
 
             pass("#{data[:requests_affected]} of #{data[:requests_examined]} failed requests, #{data[:top_frame][:path]}:#{data[:top_frame][:line]}")
+          end
+      end
+
+      # Without a logs backend there is nothing to check, which is not a pass.
+      module NeedsLogs
+        def call(context, scenario:)
+          return super if context.logs
+
+          Result.new(scenario: scenario, check: description, status: :inconclusive, detail: "no logs backend is configured (set LOKI_URL)", claims: [])
+        end
+      end
+
+      # The same crash as ExplainsException, explained from the app's `exception.reported` events in the logs instead of from
+      # failed requests in the traces: the same analyzer, a different family of backend (ADR 0019).
+      class ExplainsExceptionFromLogs < ExplainsException
+        prepend NeedsLogs
+
+        def initialize(**options)
+          super(endpoint: nil, **options)
+        end
+
+        def description
+          "explain (logs): #{@exception_class} in #{@label}, with the failing code"
+        end
+
+        private
+          def run_analyzer(context)
+            Toolkit::Analyzers::ExplainExceptions.new(logs: context.logs, source: context.source, path_prefix: context.path_prefix)
+              .for_logs(window: context.window, service: context.service, release: context.release, sample: 100)
+          end
+      end
+
+      # A healthy release reports no exceptions.
+      class NoExceptionEvents < Base
+        prepend NeedsLogs
+
+        def description
+          "explain (logs): no exceptions reported"
+        end
+
+        private
+          def no_data_verdict(_report)
+            nil
+          end
+
+          def run_analyzer(context)
+            Toolkit::Analyzers::ExplainExceptions.new(logs: context.logs, source: context.source, path_prefix: context.path_prefix)
+              .for_logs(window: context.window, service: context.service, release: context.release, sample: 100)
+          end
+
+          def judge(report)
+            report.findings.empty? ? pass : fail_with("#{report.findings.size} exception(s) were reported by a healthy release")
           end
       end
 

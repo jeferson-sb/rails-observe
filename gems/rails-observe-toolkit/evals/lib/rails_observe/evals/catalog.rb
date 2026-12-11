@@ -13,7 +13,8 @@ module RailsObserve
         "control" => [
           E::DeployComparison.new(expected: []),
           E::NoRepeatedQueries.new(endpoint: "GET /orders"),
-          E::NoExceptions.new(endpoint: "POST /orders")
+          E::NoExceptions.new(endpoint: "POST /orders"),
+          E::NoExceptionEvents.new
         ],
         "n_plus_one" => [
           E::DeployComparison.new(expected: [ [ :latency_regression, "GET /orders" ] ]),
@@ -35,7 +36,9 @@ module RailsObserve
           E::ExplainsException.new(
             endpoint: "POST /orders", exception_class: "NoMethodError", path: "app/services/place_order.rb",
             label: "discount_percent", code_includes: "percent_off"
-          )
+          ),
+          # The same crash, found in the logs by the same analyzer.
+          E::ExplainsExceptionFromLogs.new(exception_class: "NoMethodError", path: "app/services/place_order.rb", label: "discount_percent", code_includes: "percent_off")
         ]
       }.freeze
 

@@ -32,6 +32,7 @@ rails-observe deploy-diff --evidence                  # two newest releases: wha
 rails-observe self-time "POST /orders" --min-duration-ms 300
 rails-observe repeated-queries "GET /orders" --release v4
 rails-observe explain --endpoint "POST /orders"       # failing requests: the exception, the code, who changed it
+rails-observe explain --from logs                     # the same, from the app's exception.reported events in Loki
 rails-observe slow --json                             # the same facts for programs
 rails-observe mcp                                     # serve the analyzers to an AI agent (see below)
 rails-observe investigate "why is checkout failing?"  # a model investigates with the tools above (see below)
@@ -82,6 +83,9 @@ not proposed again. `--no-memory` skips both. Budgets per investigation: `max_to
 When the release is a commit the checkout has, the code is read at that commit, so a local edit changes nothing; otherwise
 it reads the working tree and says so.
 
+`--from logs` (or `source: "logs"` in the MCP tool) reads the gem's `exception.reported` events from Loki instead of failed requests from
+Tempo, with the same grouping, fingerprint and code context (ADR 0019). `--trace` and `--endpoint` apply only to traces.
+
 Settings are read from `./.rails-observe.yml`:
 
 ```yaml
@@ -93,6 +97,8 @@ backends:
       X-Scope-OrgID: TEMPO_TENANT
   prometheus:
     url: http://localhost:9090
+  loki:                        # optional: the logs capability
+    url: http://localhost:3100
 audit_log: tmp/rails-observe-audit.jsonl
 max_calls: 40
 source_root: ../app            # a checkout of the app, for `explain` (relative to this file)
@@ -115,8 +121,8 @@ Everything the CLI prints and the MCP server returns (findings, source lines, re
 through one redaction policy: emails, tokens, passwords and credentials are replaced with `[redacted]` or `[email]`.
 It is pattern matching, not a guarantee, so keep read access to the backends limited anyway.
 
-Secrets are never in the file, only the names of the environment variables that hold them. `TEMPO_URL` and
-`PROMETHEUS_URL` override the URLs. Exit status: 0 success, 1 a backend problem, 2 a usage or configuration problem.
+Secrets are never in the file, only the names of the environment variables that hold them. `TEMPO_URL`,
+`PROMETHEUS_URL` and `LOKI_URL` override the URLs. Exit status: 0 success, 1 a backend problem, 2 a usage or configuration problem.
 
 From the monorepo, without installing anything, `bin/rails-observe <command>` runs it against the example stack.
 

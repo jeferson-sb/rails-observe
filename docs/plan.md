@@ -130,10 +130,17 @@ Decisions made in the Inbox: the `mcp` gem, pinned and wrapped; a local checkout
 agent product (Claude Code) connecting to the server; the protocol is tested with a hand-written client and through the
 gem's own request handling, not with a real agent.
 
-## Phase 4: Logs and a second backend family
+## Phase 4: Logs and a second backend family (4a done; 4b in progress)
 
-- Logs backend for the `logs` capability (likely Loki; its own ADR when we get here).
-- Sentry adapter (`errors`), to test that the interface is not Grafana-shaped.
+Decisions made in the Inbox: Loki for logs; Sentry built against its documented API and a fake server only, no real account for now.
+
+- [x] **4a, logs ([ADR 0019](adr/0019-logs-backend-and-exception-sources.md)):** Loki and Grafana Alloy in the example stack (Alloy tails the app's
+  `log/events.jsonl`); a read-only Loki client, `search_logs`, a `LogEvent` type; `doctor` checks it; the exception analyzer now takes
+  occurrences from traces **or** logs (`explain --from logs`, the `source` argument of the tool), and a test shows the same exception gives
+  the same finding from either. The eval suite requires the seeded crash to be explained from the logs. Checked live. The interface needed
+  one change: an occurrence was tied to a trace and became a reference.
+- [ ] **4b, Sentry (`errors` capability):** adapter against Sentry's documented API and a fake server; `explain` on Sentry issues. Not
+  verified against the real service until there is a project and a token.
 
 **Exit:** the same analyzers run unchanged against both families; interface adjusted where it was not.
 

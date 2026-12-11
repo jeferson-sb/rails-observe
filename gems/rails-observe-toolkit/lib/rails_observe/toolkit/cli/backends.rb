@@ -23,6 +23,15 @@ module RailsObserve
           @traces ||= Adapters::Tempo.new(tempo_client, url_template: @config.trace_url_template)
         end
 
+        # Events from the logs (Loki), for the `logs` capability.
+        def logs
+          @logs ||= Adapters::Loki.new(loki_client)
+        end
+
+        def loki_client
+          @loki_client ||= Loki::Client.build(**client_options(@config.loki, "loki", "LOKI_URL"))
+        end
+
         def tempo_client
           @tempo_client ||= Tempo::Client.build(**client_options(@config.tempo, "tempo", "TEMPO_URL"))
         end
@@ -55,6 +64,10 @@ module RailsObserve
 
         def tempo_configured?
           !@config.tempo.nil?
+        end
+
+        def loki_configured?
+          !@config.loki.nil?
         end
 
         def prometheus_configured?
