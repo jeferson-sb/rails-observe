@@ -156,11 +156,14 @@ findings sent to a model only for the example app for now ([ADR 0018](adr/0018-i
   least medium confidence and cite the finding that shows the seeded fault; the healthy control must not be blamed; a confirmed
   incident must be recalled on a repeat. The question names the two releases, never the fault. Judged by the evidence cited, not
   the model's wording. Tested with canned diagnoses (26 tests) and smoke-tested live with a fake key (every check inconclusive,
-  none passed). **First real attempt (2026-12-11): all six checks inconclusive**, because the key is on Gemini's free tier and the model
-  (`gemini-3.8-flash` behind `gemini-flash-latest`) answered with quota errors (limits of 5 and 20) and a transient 503. The harness
-  correctly refused to call that a pass. A full run needs roughly 40 requests, more than a daily free quota of 20 allows, so it needs a
-  billed key or a model with a larger quota. The runner now waits out busy/rate-limit errors twice (30 s, 60 s) and takes
-  `EVAL_SCENARIOS` to run only some scenarios. The analyzer evals scored 11/11 again on the run recorded for it (four in a row). 
+  none passed). **First real measurement (2026-12-11, `gemini-3.5-flash-lite`, free tier, one sample per scenario): all six checks
+  passed**: the leading hypothesis cited the finding that shows each seeded fault (the repeated order query, the slow products
+  query, the slow tax calculation, the `NoMethodError`), the healthy control was not blamed, and the confirmed coupon incident was
+  recalled on a repeat. One scenario (`slow_checkout`) hit the provider's 503 "high demand" after the two waits and passed on a rerun of
+  that scenario alone. Earlier attempts were inconclusive, never a pass: `gemini-3.8-flash` ran out of free quota (a full run is about
+  40 requests) and `gemini-2.5-flash-lite` is closed to new users. Read it as encouraging, not as a rate: one sample each, a small model,
+  and the faults are the obvious seeded ones. Token cost per investigation was not recorded. The runner waits out busy and rate-limit
+  errors twice (30 s, 60 s) and `EVAL_SCENARIOS` runs only some scenarios. The analyzer evals scored 11/11 again (four in a row). 
 - [x] Deploy-comparison noise in `bin/eval`: one run scored 9/11 (and an earlier one 7/9) because the baseline, which every release is
   judged against, was measured on a slow window (`GET /products` p95 63 ms against 26-32 ms in the other four runs), so every
   comparison reported a false change. The warm-up is now 30 s (was 10) and the baseline gets twice the timed traffic. Three
