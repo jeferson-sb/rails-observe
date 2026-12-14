@@ -3,15 +3,27 @@ require_relative "lib/rails_observe/toolkit/version"
 Gem::Specification.new do |spec|
   spec.name = "rails-observe-toolkit"
   spec.version = RailsObserve::Toolkit::VERSION
-  spec.authors = [ "rails-observe contributors" ]
-  spec.summary = "Read-only access to Tempo and Prometheus (and later other backends) for rails-observe."
-  spec.description = "The out-of-process half of rails-observe: backend transport with read-only guarantees, " \
-    "adapters, analyzers, incident memory, a CLI and an MCP server. It runs outside the Rails app and " \
-    "has no dependency on Rails."
+  spec.authors = [ "Jeferson Brito" ]
+  spec.summary = "Alpha: read-only CLI and MCP server that lets AI agents triage a Rails app from its traces, metrics, logs and errors."
+  spec.description = "The out-of-process half of rails-observe, an alpha release. It reads an app's telemetry from Tempo, " \
+    "Prometheus, Loki and Sentry through GET-only, allowlisted requests, and never changes anything in them. " \
+    "It ships analyzers (slow endpoints, deploy diffs, repeated queries, exception explainer), a CLI, an MCP server " \
+    "for AI agents, redaction over every output, and an investigation loop with incident memory. " \
+    "It runs outside the Rails app and has no dependency on Rails."
+  spec.homepage = "https://github.com/jeferson-sb/rails-observe"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
 
-  spec.files = Dir["lib/**/*", "exe/*", "README.md"]
+  spec.metadata = {
+    "homepage_uri" => spec.homepage,
+    "source_code_uri" => "#{spec.homepage}/tree/poc/gems/rails-observe-toolkit",
+    "changelog_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe-toolkit/CHANGELOG.md",
+    "bug_tracker_uri" => "#{spec.homepage}/issues",
+    "documentation_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe-toolkit/README.md",
+    "rubygems_mfa_required" => "true"
+  }
+
+  spec.files = Dir["lib/**/*", "exe/*", "README.md", "CHANGELOG.md", "LICENSE"].select { |path| File.file?(path) }
   spec.bindir = "exe"
   spec.executables = [ "rails-observe" ]
 

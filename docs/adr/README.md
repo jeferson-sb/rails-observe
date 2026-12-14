@@ -26,3 +26,4 @@ Every one is **Proposed**: implemented and tested, but not yet reviewed by a per
 | [0018](0018-investigation-loop-and-llm-providers.md) | The investigation loop, and how it talks to a model |
 | [0019](0019-logs-backend-and-exception-sources.md) | A logs backend (Loki), and exceptions from more than one source |
 | [0020](0020-sentry-as-the-errors-backend.md) | Sentry as the `errors` backend, built from its documentation |
+| [0021](0021-publishing-the-toolkit-to-rubygems.md) | Publishing the toolkit to rubygems.org as an alpha |

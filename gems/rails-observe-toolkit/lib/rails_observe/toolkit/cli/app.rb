@@ -77,7 +77,7 @@ module RailsObserve
           def print_help
             width = COMMANDS.keys.map(&:length).max
             @out.puts(<<~HELP)
-              rails-observe #{VERSION}: read-only analysis of a Rails app's telemetry (Tempo and Prometheus)
+              rails-observe #{VERSION}: read-only analysis of a Rails app's telemetry (Tempo, Prometheus, Loki and Sentry)
 
               Usage: rails-observe [--config PATH] COMMAND [options]
 

@@ -1,5 +1,8 @@
 # rails-observe-toolkit
 
+> **Alpha release.** The CLI output, the MCP tool schemas and the settings file may change between `0.x` versions; the
+> [changelog](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe-toolkit/CHANGELOG.md) lists every change.
+
 The out-of-process half of rails-observe: it reads an app's telemetry from Tempo (traces), Prometheus (metrics), Loki (logs) and
 Sentry (errors), and never changes anything except its own incident memory and, if configured, an audit log of its own requests. Datadog and others would be further adapters. It has no
 dependency on Rails. Three gems are loaded only by the commands that need them: `mcp` (the MCP server), `ruby_llm` (`investigate`) and
@@ -7,20 +10,33 @@ dependency on Rails. Three gems are loaded only by the commands that need them: 
 
 What exists today:
 
-- the **transport layer**: GET-only, allowlisted, bounded requests ([ADR 0009](../../docs/adr/0009-read-only-transport-layer.md));
+- the **transport layer**: GET-only, allowlisted, bounded requests ([ADR 0009](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0009-read-only-transport-layer.md));
 - **adapters** for Tempo, Prometheus, Loki and Sentry, behind one capability-based interface, returning normalized value objects
-  ([ADR 0002](../../docs/adr/0002-capability-based-backend-interface.md), [0010](../../docs/adr/0010-tempo-and-prometheus-adapters.md),
-  [0019](../../docs/adr/0019-logs-backend-and-exception-sources.md), [0020](../../docs/adr/0020-sentry-as-the-errors-backend.md));
+  ([ADR 0002](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0002-capability-based-backend-interface.md), [0010](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0010-tempo-and-prometheus-adapters.md),
+  [0019](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0019-logs-backend-and-exception-sources.md), [0020](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0020-sentry-as-the-errors-backend.md));
 - **analyzers** that turn adapter data into findings with evidence and limits
-  ([ADR 0011](../../docs/adr/0011-analyzers-report-findings-with-evidence-and-limits.md)), including an **exception explainer** that reads
-  the failing code from a local checkout ([ADR 0016](../../docs/adr/0016-exception-explainer-and-source-access.md)) and takes its exceptions
+  ([ADR 0011](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0011-analyzers-report-findings-with-evidence-and-limits.md)), including an **exception explainer** that reads
+  the failing code from a local checkout ([ADR 0016](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0016-exception-explainer-and-source-access.md)) and takes its exceptions
   from traces, logs or Sentry;
-- a **CLI**, `rails-observe`, one command per analyzer plus `doctor` ([ADR 0014](../../docs/adr/0014-cli.md));
-- an **MCP server** that serves all of it to an AI agent as read-only tools ([ADR 0015](../../docs/adr/0015-mcp-server.md));
-- **redaction** over every output ([ADR 0017](../../docs/adr/0017-redaction.md));
-- an **investigation loop** and **incident memory** ([ADR 0018](../../docs/adr/0018-investigation-loop-and-llm-providers.md),
-  [ADR 0005](../../docs/adr/0005-incident-memory.md)): `investigate` has a model gather evidence with the read-only tools and conclude with
+- a **CLI**, `rails-observe`, one command per analyzer plus `doctor` ([ADR 0014](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0014-cli.md));
+- an **MCP server** that serves all of it to an AI agent as read-only tools ([ADR 0015](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0015-mcp-server.md));
+- **redaction** over every output ([ADR 0017](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0017-redaction.md));
+- an **investigation loop** and **incident memory** ([ADR 0018](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0018-investigation-loop-and-llm-providers.md),
+  [ADR 0005](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0005-incident-memory.md)): `investigate` has a model gather evidence with the read-only tools and conclude with
   ranked hypotheses that cite it; `feedback` and `incidents` manage what it remembers.
+
+## Install
+
+Ruby 3.3 or newer. The toolkit runs on its own, outside your Rails app:
+
+```sh
+gem install rails-observe-toolkit
+rails-observe help
+```
+
+or in a Gemfile of your own (not your app's), with `bundle exec rails-observe`. Point it at your backends with a
+`.rails-observe.yml` (see the example under [CLI](#cli)) or the `TEMPO_URL`, `PROMETHEUS_URL` and `LOKI_URL` variables, then check
+the setup with `rails-observe doctor`.
 
 ## CLI
 
@@ -133,23 +149,24 @@ It is pattern matching, not a guarantee, so keep read access to the backends lim
 Secrets are never in the file, only the names of the environment variables that hold them. `TEMPO_URL`,
 `PROMETHEUS_URL` and `LOKI_URL` override the URLs. Exit status: 0 success, 1 a backend problem, 2 a usage or configuration problem.
 
-From the monorepo, without installing anything, `bin/rails-observe <command>` runs it against the example stack.
+From a checkout of the monorepo, `bin/rails-observe <command>` runs it in a container against the example stack, with nothing installed.
 
 ## MCP server
 
-`rails-observe mcp` serves six read-only tools over MCP on standard input and output (see [ADR 0015](../../docs/adr/0015-mcp-server.md)):
+`rails-observe mcp` serves six read-only tools over MCP on standard input and output (see [ADR 0015](https://github.com/jeferson-sb/rails-observe/blob/poc/docs/adr/0015-mcp-server.md)):
 `list_releases`, `slowest_endpoints`, `compare_releases`, `self_time_breakdown`, `repeated_queries` and `explain_exceptions`.
 Register it with an MCP client such as Claude Code:
 
 ```json
 {
   "mcpServers": {
-    "rails-observe": { "command": "/path/to/rails-observe/bin/rails-observe", "args": ["mcp"] }
+    "rails-observe": { "command": "rails-observe", "args": ["--config", "/path/to/.rails-observe.yml", "mcp"] }
   }
 }
 ```
 
-(For the example stack, that wrapper runs the server in a container; elsewhere use `rails-observe mcp` with your own settings file.)
+Without `--config` the server reads `.rails-observe.yml` from the directory the client starts it in. (In the monorepo,
+`bin/rails-observe` runs the same server in a container against the example stack.)
 
 What an agent can and cannot do: it can only call these six tools, with a window, a service, a release, an endpoint, a trace id
 and a few bounded numbers. There is no argument that takes a query, a path or a command, undeclared arguments are errors, every
@@ -221,7 +238,7 @@ Each series carries the exact `query` that produced it. Backends that lack a cap
 - Tempo with its **metrics-generator** on, writing span metrics to Prometheus with `service.version` as a
   dimension (see the example app's `observability/tempo.yaml`). Without it, release filters and `list_deploys`
   return nothing.
-- Telemetry shaped as in the in-app gem's [CONTRACT.md](../rails-observe/CONTRACT.md).
+- Telemetry shaped as in the in-app gem's [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md).
 - For logs, Loki holding the gem's JSON events with `service`, `release` and `event` as labels (see the example app's
   `observability/alloy.alloy`). For Sentry, a token with the `event:read` scope.
 

@@ -16,7 +16,16 @@ docker compose run --rm gems      # rails-observe (in-app)
 docker compose run --rm toolkit   # rails-observe-toolkit
 ```
 
-## Using the CLI
+## Installing the toolkit
+
+The toolkit (alpha) is a gem that runs on its own, outside your app, once it is published to rubygems.org ([releasing](docs/releasing.md)):
+
+```sh
+gem install rails-observe-toolkit
+rails-observe help
+```
+
+## Using the CLI from this repository
 
 With the example stack running, no local Ruby needed:
 
@@ -35,6 +44,8 @@ To let an AI agent use the same analyzers, register the MCP server (six read-onl
 ```json
 { "mcpServers": { "rails-observe": { "command": "/path/to/rails-observe/bin/rails-observe", "args": ["mcp"] } } }
 ```
+
+(With the gem installed, the command is just `rails-observe`, with `--config` pointing at your settings file.)
 
 See the [toolkit README](gems/rails-observe-toolkit/README.md#cli) and [ADR 0014](docs/adr/0014-cli.md). Output is redacted by default ([ADR 0017](docs/adr/0017-redaction.md)).
 

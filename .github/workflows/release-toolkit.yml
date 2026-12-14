@@ -1,0 +1,48 @@
+# Publishes rails-observe-toolkit to rubygems.org when a tag like rails-observe-toolkit-v0.1.0 is pushed.
+# No API key is stored: rubygems.org trusts this workflow (a "trusted publisher") and hands it a short-lived token.
+# Setup and the release steps are in docs/releasing.md; the reasoning is in docs/adr/0021.
+name: Release rails-observe-toolkit
+
+on:
+  push:
+    tags: ["rails-observe-toolkit-v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets the job ask rubygems.org for a publishing token
+    defaults:
+      run:
+        working-directory: gems/rails-observe-toolkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: gems/rails-observe-toolkit
+
+      - name: The tag must match the version in the code
+        run: |
+          version=$(ruby -Ilib -e 'require "rails_observe/toolkit/version"; puts RailsObserve::Toolkit::VERSION')
+          if [ "$GITHUB_REF_NAME" != "rails-observe-toolkit-v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2
+            exit 1
+          fi
+
+      - name: Tests
+        run: bundle exec rake test
+
+      - name: Lint
+        run: bundle exec rubocop
+
+      - name: Build
+        run: gem build rails-observe-toolkit.gemspec
+
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+
+      - name: Push
+        run: gem push rails-observe-toolkit-*.gem
