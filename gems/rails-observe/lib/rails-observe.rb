@@ -1,1 +1,1 @@
-require "rails/observe"
+require "rails_observe"

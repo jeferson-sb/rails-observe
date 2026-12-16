@@ -18,7 +18,7 @@ query-log comment appended. Two problems followed:
 
 ## Decision
 
-- **Mask at the source.** The gem passes every statement through `Rails::Observe::SqlMask` before it is
+- **Mask at the source.** The gem passes every statement through `RailsObserve::SqlMask` before it is
   recorded: string and numeric literals become `?`, comments are removed, `IN (...)` lists collapse to
   `IN (?)`, and whitespace is normalized. The mask is always on; it is the default behavior of the SQL spans,
   not an option. Identifiers containing digits (`orders_2024`) are left alone.

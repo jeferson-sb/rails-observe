@@ -13,8 +13,8 @@ toolkit also runs outside the Rails app (ADR 0001), so it cannot assume Rails or
 ## Decision
 
 - **Standard library only.** `Net::HTTP` and `JSON`, no runtime dependencies. The namespace is
-  `RailsObserve::Toolkit`, not `Rails::Observe::...`: defining a bare `Rails` module in a process
-  that is not a Rails app makes other gems believe it is one.
+  `RailsObserve::Toolkit`, not something under `Rails::`: defining a bare `Rails` module in a process
+  that is not a Rails app makes other gems believe it is one. (The in-app gem uses `RailsObserve` too, for a different reason: ADR 0022.)
 - **One client, `Transport::ReadOnlyClient`, with a single public verb: `get`.** There is no method
   to send anything else, so a mistake elsewhere cannot write. It also checks an **allowlist of
   endpoints per backend** (verb plus path pattern), after refusing paths with anything but letters,

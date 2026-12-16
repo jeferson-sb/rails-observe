@@ -1,7 +1,7 @@
 # Telemetry contract (version 1)
 
 What a Rails app running `rails-observe` guarantees to emit. The toolkit (and anything else reading
-this telemetry) can rely on it; changes that break it bump `Rails::Observe::CONTRACT_VERSION`.
+this telemetry) can rely on it; changes that break it bump `RailsObserve::CONTRACT_VERSION`.
 
 ## Resource attributes (every span)
 

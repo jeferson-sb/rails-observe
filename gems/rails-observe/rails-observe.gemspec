@@ -1,8 +1,8 @@
-require_relative "lib/rails/observe/version"
+require_relative "lib/rails_observe/version"
 
 Gem::Specification.new do |spec|
   spec.name = "rails-observe"
-  spec.version = Rails::Observe::VERSION
+  spec.version = RailsObserve::VERSION
   spec.authors = [ "rails-observe contributors" ]
   spec.summary = "Telemetry enrichment for Rails apps: release tags, SQL spans, structured events and exception context."
   spec.description = "The in-app half of rails-observe. Tags every span and event with the running release, " \

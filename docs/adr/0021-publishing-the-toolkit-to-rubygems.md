@@ -7,8 +7,8 @@ Status: Proposed
 
 The toolkit is the part of rails-observe people can try without touching their app: it needs only a Ruby and the URLs of their
 backends. Until now it ran from a checkout, so the MCP registration held a path to this repository and `bin/rails-observe` needed
-Docker. The in-app gem is not part of this decision: it goes inside someone's production app, its namespace (`Rails::Observe`) is
-still open, and it has only run in the example app.
+Docker. The in-app gem is not part of this decision: it goes inside someone's production app, it was under `Rails::Observe`
+(renamed to `RailsObserve` in [ADR 0022](0022-in-app-gem-namespace.md)), and it has only run in the example app.
 
 A published version cannot be taken back. `gem yank` hides it, but the name and the number are never reused.
 

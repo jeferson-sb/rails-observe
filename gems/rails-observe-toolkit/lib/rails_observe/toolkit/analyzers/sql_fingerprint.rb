@@ -7,7 +7,7 @@ module RailsObserve
       #
       # The in-app gem already masks statements at the source, but traces recorded before that, and traces
       # from other instrumentations, may still contain values, so the toolkit does not rely on it. The rules
-      # match the gem's `Rails::Observe::SqlMask`; the two gems share no code on purpose.
+      # match the gem's `RailsObserve::SqlMask`; the two gems share no code on purpose.
       module SqlFingerprint
         COMMENTS = %r{/\*.*?\*/|--[^\n]*}m
         STRING_LITERAL = /'(?:[^']|'')*'/

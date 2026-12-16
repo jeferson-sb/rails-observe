@@ -27,3 +27,4 @@ Every one is **Proposed**: implemented and tested, but not yet reviewed by a per
 | [0019](0019-logs-backend-and-exception-sources.md) | A logs backend (Loki), and exceptions from more than one source |
 | [0020](0020-sentry-as-the-errors-backend.md) | Sentry as the `errors` backend, built from its documentation |
 | [0021](0021-publishing-the-toolkit-to-rubygems.md) | Publishing the toolkit to rubygems.org as an alpha |
+| [0022](0022-in-app-gem-namespace.md) | The in-app gem lives in `RailsObserve`, not `Rails::Observe` |

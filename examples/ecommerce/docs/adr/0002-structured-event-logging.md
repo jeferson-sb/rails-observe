@@ -3,7 +3,7 @@
 Date: 2026-12-10
 Status: Accepted. The decision stands; the implementation (`StructuredEvents::JsonSubscriber`,
 `StructuredEvents::RequestContext`) moved into the `rails-observe` gem as
-`Rails::Observe::Events::*`, now configured with `config.rails_observe.*`. The telemetry
+`RailsObserve::Events::*`, now configured with `config.rails_observe.*`. The telemetry
 contract is in `gems/rails-observe/CONTRACT.md` at the monorepo root.
 
 ## Context

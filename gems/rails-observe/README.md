@@ -51,7 +51,7 @@ phone numbers, US social security numbers, card numbers and URL-encoded emails, 
 stops the app at boot with a message, rather than quietly redacting less. Its card rule is a 16-digit pattern with no checksum, so an ordinary 16-digit number
 starting with 3 to 6 can be hidden too.
 
-All options are in `lib/rails/observe/configuration.rb`. Everything has a default.
+All options are in `lib/rails_observe/configuration.rb`. Everything has a default.
 
 ## Development
 
