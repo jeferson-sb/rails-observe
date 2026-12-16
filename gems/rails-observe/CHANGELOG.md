@@ -6,7 +6,9 @@ with one caveat: while the version is `0.x`, the settings under `config.rails_ob
 release, and every such change is listed here. Changes to what it emits also bump `CONTRACT_VERSION` (see
 [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md)).
 
-## Unreleased
+## 0.1.1
+
+Telemetry contract version 1 (unchanged).
 
 - **Fixed: the app failed to boot when it replaces `ActionDispatch::RequestId`.** The request-context middleware was inserted "after
   `ActionDispatch::RequestId`", and Rails raised `No such middleware to insert after: ActionDispatch::RequestId` when it built the
