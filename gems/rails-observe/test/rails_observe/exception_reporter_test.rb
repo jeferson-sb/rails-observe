@@ -21,10 +21,10 @@ class RailsObserve::ExceptionReporterTest < ActiveSupport::TestCase
     error
   end
 
-  def report(error, config: build_config)
+  def report(error, config: build_config, source: "application.action_dispatch")
     subscriber = CapturingSubscriber.new
     reporter = RailsObserve::ExceptionReporter.new(config, events: ActiveSupport::EventReporter.new(subscriber))
-    reporter.report(error, handled: false, severity: :error, context: {}, source: "application.action_dispatch")
+    reporter.report(error, handled: false, severity: :error, context: {}, source: source)
     subscriber.events.sole
   end
 
@@ -41,6 +41,43 @@ class RailsObserve::ExceptionReporterTest < ActiveSupport::TestCase
     assert_equal [ "StandardError", "boom", false, :error, "application.action_dispatch" ],
       payload.values_at(:exception_class, :message, :handled, :severity, :source)
     assert_equal [ :gem, :app ], payload[:frames].map { |frame| frame[:kind] }
+  end
+
+  class Gone < StandardError; end
+
+  test "a request error carries the HTTP status Rails answers it with" do
+    error = ActionController::RoutingError.new("No route matches [GET] \"/nope\"")
+
+    status = report(error)[:payload][:http_status]
+
+    assert_equal 404, status
+  end
+
+  test "a request error Rails does not map to a status is a 500" do
+    error = exception_at("/rails/app/models/story.rb:1:in 'Story#boom'")
+
+    status = report(error)[:payload][:http_status]
+
+    assert_equal 500, status
+  end
+
+  test "the status follows the app's own rescue_responses" do
+    ActionDispatch::ExceptionWrapper.rescue_responses["RailsObserve::ExceptionReporterTest::Gone"] = :gone
+    error = Gone.new("it is gone")
+
+    status = report(error)[:payload][:http_status]
+
+    assert_equal 410, status
+  ensure
+    ActionDispatch::ExceptionWrapper.rescue_responses.delete("RailsObserve::ExceptionReporterTest::Gone")
+  end
+
+  test "an error that did not come from a request has no HTTP status" do
+    error = exception_at("/rails/app/jobs/import_job.rb:5:in 'ImportJob#perform'")
+
+    payload = report(error, source: "application.active_job")[:payload]
+
+    assert_nil payload[:http_status]
   end
 
   test "the top frame is the first app frame, not the first frame" do

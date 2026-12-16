@@ -7,6 +7,11 @@ release, and every such change is listed here.
 
 ## Unreleased
 
+- **`explain` lists server faults before client errors.** Exceptions now carry the HTTP status Rails answers the request with, read from
+  the `http_status` field of the in-app gem's `exception.reported` events (gem releases after 0.1.1) or from the request's server span.
+  A group whose requests all ended in a 4xx (a `RecordNotFound` for a missing page) sorts after the rest, however frequent, and its claim
+  ends "answered with HTTP 404 (a client error)". One 5xx in a group, or no status at all (older gem, jobs, Sentry), ranks it as a fault.
+  Findings carry `data[:http_status]`.
 - **`deploy-diff` no longer compares endpoints with too little traffic.** An endpoint needs at least 10 requests per step (median over
   the steps where the release served it) in both releases, or it is skipped and named in the report's limits, with the numbers. Before,
   two releases of identical code were reported as a "2.5x latency improvement" on an endpoint with about 3 requests a step. Findings now

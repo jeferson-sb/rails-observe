@@ -5,6 +5,7 @@ module RailsObserve
   # It emits an exception.reported event and marks the active span with the same facts.
   class ExceptionReporter
     MAX_MESSAGE_LENGTH = 500
+    REQUEST_ERROR_SOURCE = "application.action_dispatch".freeze
 
     def initialize(config, events: Rails.event)
       @config = config
@@ -25,12 +26,22 @@ module RailsObserve
         handled: handled,
         severity: severity,
         source: source,
+        http_status: http_status(error, source),
         top_frame: top_frame&.to_h,
         frames: frames.first(@config.max_frames).map(&:to_h),
         cause: cause(error))
     end
 
     private
+      # What Rails answers a request with when this error escapes it: 404 for ActiveRecord::RecordNotFound, 422 for a failed CSRF
+      # check, 500 for anything it has no mapping for. It tells a bug (5xx) from a client's mistake Rails handles by design (4xx).
+      # Only for errors that came out of a request; a job error has no HTTP status.
+      def http_status(error, source)
+        return unless source == REQUEST_ERROR_SOURCE
+
+        ActionDispatch::ExceptionWrapper.status_code_for_exception(error.class.name)
+      end
+
       # Class plus top frame without its line number, so editing the file does not split an incident.
       def fingerprint(error, top_frame)
         Digest::SHA1.hexdigest([ error.class.name, top_frame&.path, top_frame&.label ].join("|"))[0, 16]

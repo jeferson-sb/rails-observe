@@ -17,9 +17,10 @@ module RailsObserve
         Frame = Data.define(:kind, :path, :line, :label, :package)
         # One exception seen once. `ref` identifies the request or event it was seen in (a trace id, for traces), so the same request
         # is counted once; `trace_id` is set when there is a trace to look at.
-        Occurrence = Data.define(:type, :message, :frames, :fingerprint, :ref, :trace_id, :release, :stats) do
-          def initialize(stats: nil, **rest)
-            super(stats: stats, **rest)
+        # `http_status` is the status Rails answers a request with for this exception (404 for a RecordNotFound), when the source says.
+        Occurrence = Data.define(:type, :message, :frames, :fingerprint, :ref, :trace_id, :release, :stats, :http_status) do
+          def initialize(stats: nil, http_status: nil, **rest)
+            super(stats: stats, http_status: http_status, **rest)
           end
         end
 
@@ -109,11 +110,18 @@ module RailsObserve
 
           def analyze(occurrences, examined:, origin:, evidence:, notes:, limit:)
             source_notes = []
-            groups = occurrences.group_by(&:fingerprint).values.sort_by { |group| -group.map(&:ref).uniq.size }.first(limit)
+            groups = occurrences.group_by(&:fingerprint).values.sort_by { |group| [ client_error?(group) ? 1 : 0, -group.map(&:ref).uniq.size ] }.first(limit)
             findings = groups.map { |group| finding(group, examined, origin, evidence, source_notes) }
             source_notes << "No source checkout is configured (source_root), so code context and blame are not shown." if @source.nil? && findings.any?
 
             Report.new(analyzer: NAME, findings: findings, limits: notes + source_notes.uniq + [ SCRUB_NOTE ])
+          end
+
+          # Server faults before client errors: an exception that Rails answers with a 4xx every time it happens (a RecordNotFound
+          # for a page that does not exist) is the app working as designed, however often it occurs. One 5xx in the group, or no
+          # status at all (an older gem, a job, Sentry), and it ranks as a fault.
+          def client_error?(group)
+            group.all? { |occurrence| occurrence.http_status&.between?(400, 499) }
           end
 
           def trace_occurrences(traces)
@@ -153,7 +161,8 @@ module RailsObserve
               type = attributes["exception_class"].to_s
               Occurrence.new(
                 type: type, message: attributes["message"].to_s, frames: frames, fingerprint: attributes["fingerprint"] || fingerprint(type, frames),
-                ref: event.trace_id || "event-#{event.time.to_f}", trace_id: event.trace_id, release: event.release
+                ref: event.trace_id || "event-#{event.time.to_f}", trace_id: event.trace_id, release: event.release,
+                http_status: Integer(attributes["http_status"], exception: false)
               )
             end
           end
@@ -179,8 +188,15 @@ module RailsObserve
             type = event.attributes["exception.type"].to_s
             Occurrence.new(
               type: type, message: event.attributes["exception.message"].to_s, frames: frames, release: span.release || trace.root.release,
-              fingerprint: span.attributes[FINGERPRINT_ATTRIBUTE] || fingerprint(type, frames), ref: trace.id, trace_id: trace.id
+              fingerprint: span.attributes[FINGERPRINT_ATTRIBUTE] || fingerprint(type, frames), ref: trace.id, trace_id: trace.id,
+              http_status: response_status(trace)
             )
+          end
+
+          # The status the request ended with, from the server span (OpenTelemetry's current and older attribute names).
+          def response_status(trace)
+            attributes = trace.root.attributes
+            Integer(attributes["http.response.status_code"] || attributes["http.status_code"], exception: false)
           end
 
           # The same recipe as the in-app gem (see its CONTRACT.md): class, top frame path and label.
@@ -215,12 +231,13 @@ module RailsObserve
             trace_ids = group.filter_map(&:trace_id).uniq
             release = group.map(&:release).compact.tally.max_by(&:last)&.first
             message = Scrub.text(first.message)
+            status = group.filter_map(&:http_status).tally.max_by(&:last)&.first
             code = top&.kind == :app ? source_context(top, release, origin, source_notes) : {}
 
             Finding.new(
-              analyzer: NAME, kind: :exception, claim: claim(first, message, top, affected, examined, origin, release, group.sum { |occurrence| occurrence.stats&.fetch(:events, 0).to_i }, first.stats),
+              analyzer: NAME, kind: :exception, claim: claim(first, message, top, affected, examined, origin, release, first.stats, client_error?(group) ? status : nil),
               data: {
-                exception_class: first.type, message: message, fingerprint: first.fingerprint, release: release,
+                exception_class: first.type, message: message, fingerprint: first.fingerprint, release: release, http_status: status,
                 requests_affected: affected, requests_examined: examined, trace_ids: trace_ids,
                 top_frame: top && { kind: top.kind, path: top.path, line: top.line, label: top.label },
                 call_path: first.frames.select { |frame| frame.kind == :app }.first(MAX_CALL_PATH).map { |frame| "#{frame.path}:#{frame.line} #{frame.label}" }
@@ -229,10 +246,11 @@ module RailsObserve
             )
           end
 
-          def claim(first, message, top, affected, examined, origin, release, _events, stats)
+          def claim(first, message, top, affected, examined, origin, release, stats, client_error_status)
             where = top ? " in #{top.label || 'unknown'} (#{top.kind == :app ? top.path : "#{top.package || top.kind}: #{top.path}"}:#{top.line})" : ""
             version = release ? ", release #{release}" : ""
-            "#{first.type} #{message.inspect} raised#{where}, in #{affected} of #{examined} #{origin.examined_unit}#{version}#{tracker_counts(stats)}."
+            answered = client_error_status ? ", answered with HTTP #{client_error_status} (a client error)" : ""
+            "#{first.type} #{message.inspect} raised#{where}, in #{affected} of #{examined} #{origin.examined_unit}#{version}#{tracker_counts(stats)}#{answered}."
           end
 
           # An error tracker keeps its own counts, which say more than the few events read here.

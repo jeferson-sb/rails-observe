@@ -198,8 +198,5 @@ Datadog adapter; team-shared memory; recommendations wired to a human approval f
 - Ship the app's stdout events to Loki in production (Alloy reading container logs); only the development file route exists.
 - Which model `investigate` should default to; `gemini-3.5-flash-lite` is what the evals used, not a considered default.
 - How the toolkit finds the app's checkout when running in CI (with the gem installed, `source_root` in the settings file is how).
-- Both gems are published as 0.1.0 alphas ([ADR 0021](adr/0021-publishing-the-toolkit-to-rubygems.md), [ADR 0023](adr/0023-publishing-the-in-app-gem.md)). The second-app trial ([trials/lobsters](../trials/lobsters/README.md)) found three things:
-  - **Release `rails-observe` 0.1.1**: the fix for apps that swap `ActionDispatch::RequestId` is committed, but 0.1.0 on rubygems.org still fails to boot such apps.
-  - `deploy-diff` should account for request volume, so a handful of requests per step does not produce findings.
-  - Record the HTTP status an exception maps to (404 for `RecordNotFound`) and rank 5xx above 4xx in `explain`.
+- Both gems are published as 0.1.x alphas ([ADR 0021](adr/0021-publishing-the-toolkit-to-rubygems.md), [ADR 0023](adr/0023-publishing-the-in-app-gem.md)). The second-app trial ([trials/lobsters](../trials/lobsters/README.md)) found a boot bug (fixed in `rails-observe` 0.1.1, released) and two weak spots, both fixed and unreleased: `deploy-diff` skips endpoints with too little traffic, and `explain` ranks server faults above client errors using a new `http_status` field. Next release: toolkit 0.1.1 and gem 0.1.2.
   - Still to do: run CI against Rails 8.2.

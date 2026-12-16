@@ -6,6 +6,12 @@ with one caveat: while the version is `0.x`, the settings under `config.rails_ob
 release, and every such change is listed here. Changes to what it emits also bump `CONTRACT_VERSION` (see
 [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md)).
 
+## Unreleased
+
+- `exception.reported` events from requests now carry `http_status`: the status Rails answers with for that exception class (404 for
+  `RecordNotFound`, 500 if unmapped), so a reader can tell a bug from a client error Rails handles by design. Additive; telemetry
+  contract version 1 (unchanged).
+
 ## 0.1.1
 
 Telemetry contract version 1 (unchanged).

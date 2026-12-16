@@ -11,9 +11,10 @@ class ExplainExceptionsLogsTest < Minitest::Test
     { "kind" => "gem", "path" => "lib/active_record.rb", "line" => 5, "label" => "find", "package" => "activerecord-8.1" }
   ].freeze
 
-  def crash(trace_id: nil, release: "v1", at: 0, message: "undefined method 'percent_off' for nil", fingerprint: "fp1")
-    log_event("exception.reported", trace_id: trace_id, release: release, at: at,
-      payload: { "exception_class" => "NoMethodError", "message" => message, "fingerprint" => fingerprint, "top_frame" => FRAMES.first, "frames" => FRAMES })
+  def crash(trace_id: nil, release: "v1", at: 0, message: "undefined method 'percent_off' for nil", fingerprint: "fp1", http_status: nil)
+    payload = { "exception_class" => "NoMethodError", "message" => message, "fingerprint" => fingerprint, "top_frame" => FRAMES.first, "frames" => FRAMES }
+    payload["http_status"] = http_status if http_status
+    log_event("exception.reported", trace_id: trace_id, release: release, at: at, payload: payload)
   end
 
   def explain(*events, source: nil, **options)
@@ -27,6 +28,52 @@ class ExplainExceptionsLogsTest < Minitest::Test
 
     assert_equal %w[fp1 fp2], report.findings.map { |finding| finding.data[:fingerprint] }
     assert_equal [ 2, 1 ], report.findings.map { |finding| finding.data[:requests_affected] }
+  end
+
+  # Found by running the toolkit on a second app: a RecordNotFound that the app answers with a 404 on purpose was listed
+  # like a crash, and ahead of nothing only because nothing else had happened.
+  def test_exceptions_rails_answers_with_a_4xx_are_listed_after_server_errors_even_when_more_frequent
+    report, = explain(
+      crash(trace_id: "a" * 32, fingerprint: "not_found", http_status: 404), crash(trace_id: "b" * 32, fingerprint: "not_found", http_status: 404),
+      crash(trace_id: "c" * 32, fingerprint: "not_found", http_status: 404), crash(trace_id: "d" * 32, fingerprint: "bug", http_status: 500)
+    )
+
+    assert_equal %w[bug not_found], report.findings.map { |finding| finding.data[:fingerprint] }
+    assert_equal [ 500, 404 ], report.findings.map { |finding| finding.data[:http_status] }
+  end
+
+  def test_the_claim_for_a_client_error_says_rails_answers_it_with_that_status
+    report, = explain(crash(trace_id: "a" * 32, http_status: 404))
+
+    claim = only(report.findings).claim
+
+    assert_includes claim, "release v1, answered with HTTP 404 (a client error)."
+  end
+
+  def test_the_claim_for_a_server_error_is_unchanged_and_still_records_its_status
+    report, = explain(crash(trace_id: "a" * 32, http_status: 500))
+
+    finding = only(report.findings)
+
+    assert_includes finding.claim, "in 1 of 1 exception event(s) examined, release v1."
+    assert_equal 500, finding.data[:http_status]
+  end
+
+  def test_events_from_an_older_gem_without_a_status_keep_their_order_and_have_no_status
+    report, = explain(crash(trace_id: "a" * 32), crash(trace_id: "b" * 32), crash(trace_id: "c" * 32, fingerprint: "fp2"))
+
+    assert_equal %w[fp1 fp2], report.findings.map { |finding| finding.data[:fingerprint] }
+    assert_nil report.findings.first.data[:http_status]
+  end
+
+  def test_a_group_with_a_mix_of_client_and_server_statuses_counts_as_a_server_error
+    report, = explain(
+      crash(trace_id: "a" * 32, fingerprint: "all_4xx", http_status: 404), crash(trace_id: "b" * 32, fingerprint: "all_4xx", http_status: 404),
+      crash(trace_id: "c" * 32, fingerprint: "all_4xx", http_status: 404),
+      crash(trace_id: "d" * 32, fingerprint: "mixed", http_status: 404), crash(trace_id: "e" * 32, fingerprint: "mixed", http_status: 500)
+    )
+
+    assert_equal %w[mixed all_4xx], report.findings.map { |finding| finding.data[:fingerprint] }
   end
 
   def test_the_finding_names_the_exception_the_top_app_frame_and_the_call_path

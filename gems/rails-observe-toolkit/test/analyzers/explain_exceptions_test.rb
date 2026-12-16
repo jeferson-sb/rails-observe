@@ -49,6 +49,15 @@ class ExplainExceptionsTest < Minitest::Test
     assert_equal({ kind: :app, path: APP_FILE, line: 43, label: "PlaceOrder#discount_percent" }, finding.data[:top_frame])
   end
 
+  def test_the_status_the_request_ended_with_is_recorded_from_the_server_span
+    trace = fixture_trace
+
+    finding = only(explain(trace).findings)
+
+    assert_equal 500, finding.data[:http_status]
+    refute_includes finding.claim, "a client error"
+  end
+
   def test_the_call_path_lists_the_apps_own_frames_in_order
     call_path = only(explain(fixture_trace).findings).data[:call_path]
 
