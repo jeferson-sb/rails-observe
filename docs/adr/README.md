@@ -28,3 +28,4 @@ Every one is **Proposed**: implemented and tested, but not yet reviewed by a per
 | [0020](0020-sentry-as-the-errors-backend.md) | Sentry as the `errors` backend, built from its documentation |
 | [0021](0021-publishing-the-toolkit-to-rubygems.md) | Publishing the toolkit to rubygems.org as an alpha |
 | [0022](0022-in-app-gem-namespace.md) | The in-app gem lives in `RailsObserve`, not `Rails::Observe` |
+| [0023](0023-publishing-the-in-app-gem.md) | Publishing the in-app gem to rubygems.org |
