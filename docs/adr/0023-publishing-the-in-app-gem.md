@@ -12,7 +12,7 @@ redacts what it sends.
 
 ## Decision
 
-The gem is prepared for release, and **not published until the owner says so**. Everything below is already in place:
+The gem is prepared for release and published only when the owner says so (it was published as 0.1.0 on 2026-12-16, after the owner registered the trusted publisher). What is in place:
 
 - **Same rules as the toolkit.** A plain `0.1.0`, called an alpha in the summary, description, README and changelog; SemVer with the
   `0.x` caveat; MIT license; a named author with no email; MFA required; trusted publishing from a tag. The tag is
@@ -30,7 +30,7 @@ The gem is prepared for release, and **not published until the owner says so**. 
 
 ## Consequences
 
-- Publishing is the owner's decision, and then two steps: register the pending trusted publisher for `rails-observe` and push the tag
+- Publishing was the owner's decision, and then two steps: register the pending trusted publisher for `rails-observe` and push the tag
   ([releasing](../releasing.md)).
 - **Open before an adopter relies on it:** `opentelemetry-instrumentation-all` brings every OpenTelemetry instrumentation into the
   app, which is more than most apps need. Narrowing it to the instrumentations Rails uses is possible, but it changes what spans an app

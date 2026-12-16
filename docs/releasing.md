@@ -6,7 +6,7 @@ How a gem gets to rubygems.org, and why it works this way: [ADR 0021](adr/0021-p
 | Gem | Folder | Tag | Workflow | Status |
 | --- | --- | --- | --- | --- |
 | `rails-observe-toolkit` | `gems/rails-observe-toolkit` | `rails-observe-toolkit-v<version>` | `release-toolkit.yml` | published, 0.1.0 |
-| `rails-observe` (in-app) | `gems/rails-observe` | `rails-observe-v<version>` | `release-rails-observe.yml` | ready, not published |
+| `rails-observe` (in-app) | `gems/rails-observe` | `rails-observe-v<version>` | `release-rails-observe.yml` | published, 0.1.0 |
 
 ## One-time setup, per gem (before its first release)
 

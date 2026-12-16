@@ -79,9 +79,10 @@ docker compose run --rm gems      # rails-observe (in-app)
 docker compose run --rm toolkit   # rails-observe-toolkit
 ```
 
-## Installing the toolkit
+## Installing
 
-The toolkit (alpha) is a gem that runs on its own, outside your app, with Ruby 3.3 or newer:
+Both gems are alpha releases on rubygems.org. The in-app gem goes in your Rails 8.1 app's Gemfile (`gem "rails-observe"`, see its
+[README](gems/rails-observe/README.md)). The toolkit runs on its own, outside your app, with Ruby 3.3 or newer:
 
 ```sh
 gem install rails-observe-toolkit

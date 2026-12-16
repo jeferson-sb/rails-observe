@@ -198,4 +198,4 @@ Datadog adapter; team-shared memory; recommendations wired to a human approval f
 - Ship the app's stdout events to Loki in production (Alloy reading container logs); only the development file route exists.
 - Which model `investigate` should default to; `gemini-3.5-flash-lite` is what the evals used, not a considered default.
 - How the toolkit finds the app's checkout when running in CI (with the gem installed, `source_root` in the settings file is how).
-- Publish `rails-observe-toolkit` 0.1.0 to rubygems.org: everything is ready except registering the trusted publisher and pushing the tag ([ADR 0021](adr/0021-publishing-the-toolkit-to-rubygems.md), [releasing](releasing.md)). The in-app gem is ready too and waits only for the owner's go-ahead ([ADR 0023](adr/0023-publishing-the-in-app-gem.md)); its namespace is `RailsObserve` (ADR 0022).
+- Both gems are published as 0.1.0 alphas ([ADR 0021](adr/0021-publishing-the-toolkit-to-rubygems.md), [ADR 0023](adr/0023-publishing-the-in-app-gem.md)). Next: try the in-app gem in a second real app, and run CI against Rails 8.2.
