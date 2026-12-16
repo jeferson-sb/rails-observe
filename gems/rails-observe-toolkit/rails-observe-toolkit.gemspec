@@ -16,10 +16,10 @@ Gem::Specification.new do |spec|
 
   spec.metadata = {
     "homepage_uri" => spec.homepage,
-    "source_code_uri" => "#{spec.homepage}/tree/poc/gems/rails-observe-toolkit",
-    "changelog_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe-toolkit/CHANGELOG.md",
+    "source_code_uri" => "#{spec.homepage}/tree/main/gems/rails-observe-toolkit",
+    "changelog_uri" => "#{spec.homepage}/blob/main/gems/rails-observe-toolkit/CHANGELOG.md",
     "bug_tracker_uri" => "#{spec.homepage}/issues",
-    "documentation_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe-toolkit/README.md",
+    "documentation_uri" => "#{spec.homepage}/blob/main/gems/rails-observe-toolkit/README.md",
     "rubygems_mfa_required" => "true"
   }
 

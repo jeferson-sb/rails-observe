@@ -4,7 +4,7 @@ All notable changes to the `rails-observe` gem are listed here, newest first. Th
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/),
 with one caveat: while the version is `0.x`, the settings under `config.rails_observe` and what the gem emits may change in any
 release, and every such change is listed here. Changes to what it emits also bump `CONTRACT_VERSION` (see
-[CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md)).
+[CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/main/gems/rails-observe/CONTRACT.md)).
 
 ## 0.1.2
 

@@ -1,7 +1,7 @@
 # rails-observe (in-app gem)
 
 > **Alpha release.** The settings under `config.rails_observe` and what the gem emits may change between `0.x` versions; the
-> [changelog](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CHANGELOG.md) lists every change.
+> [changelog](https://github.com/jeferson-sb/rails-observe/blob/main/gems/rails-observe/CHANGELOG.md) lists every change.
 
 The part of rails-observe that runs inside your Rails app. It makes the app's telemetry
 carry what an investigation needs, and does nothing else: it never queries a backend and
@@ -19,7 +19,7 @@ What it does once added to the Gemfile:
   marks the request span with the same facts.
 - **Announces boots.** `app.booted` carries the release, so deploys show up as a new release appearing.
 
-Everything it emits is specified in [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md).
+Everything it emits is specified in [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/main/gems/rails-observe/CONTRACT.md).
 
 ## Setup
 

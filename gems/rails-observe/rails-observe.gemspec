@@ -15,10 +15,10 @@ Gem::Specification.new do |spec|
 
   spec.metadata = {
     "homepage_uri" => spec.homepage,
-    "source_code_uri" => "#{spec.homepage}/tree/poc/gems/rails-observe",
-    "changelog_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe/CHANGELOG.md",
+    "source_code_uri" => "#{spec.homepage}/tree/main/gems/rails-observe",
+    "changelog_uri" => "#{spec.homepage}/blob/main/gems/rails-observe/CHANGELOG.md",
     "bug_tracker_uri" => "#{spec.homepage}/issues",
-    "documentation_uri" => "#{spec.homepage}/blob/poc/gems/rails-observe/README.md",
+    "documentation_uri" => "#{spec.homepage}/blob/main/gems/rails-observe/README.md",
     "rubygems_mfa_required" => "true"
   }
 
