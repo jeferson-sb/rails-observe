@@ -64,7 +64,7 @@ Payload:
 | `exception_class`, `message` | The message is truncated to 500 characters, then redacted (see Redaction) |
 | `fingerprint` | SHA-1 of class, top frame path and label, first 16 hex characters. Line numbers are left out so editing a file does not split one bug into two |
 | `handled`, `severity`, `source` | From `Rails.error.report` (`source` is `application.action_dispatch` for request errors) |
-| `http_status` | Request errors only (`source` is `application.action_dispatch`): the HTTP status Rails answers with when this exception class escapes a request, from `rescue_responses` (404 for `ActiveRecord::RecordNotFound`, 422 for a failed CSRF check, 500 if unmapped). Absent for job errors. Optional for readers: added after gem 0.1.1, without a contract version bump |
+| `http_status` | Request errors only (`source` is `application.action_dispatch`): the HTTP status Rails answers with when this exception class escapes a request, from `rescue_responses` (404 for `ActiveRecord::RecordNotFound`, 422 for a failed CSRF check, 500 if unmapped). Absent for job errors. Optional for readers: added in gem 0.1.2, without a contract version bump |
 | `top_frame` | The first app frame, else the first frame |
 | `frames` | Up to `max_frames` (25) frames, in backtrace order |
 | `cause` | `exception_class` and `message` of `error.cause`, if any |

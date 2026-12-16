@@ -5,10 +5,10 @@ All notable changes to `rails-observe-toolkit` are listed here, newest first. Th
 with one caveat: while the version is `0.x` the CLI output, the MCP tool schemas and the settings file may change in any
 release, and every such change is listed here.
 
-## Unreleased
+## 0.1.1
 
 - **`explain` lists server faults before client errors.** Exceptions now carry the HTTP status Rails answers the request with, read from
-  the `http_status` field of the in-app gem's `exception.reported` events (gem releases after 0.1.1) or from the request's server span.
+  the `http_status` field of the in-app gem's `exception.reported` events (`rails-observe` 0.1.2 and later) or from the request's server span.
   A group whose requests all ended in a 4xx (a `RecordNotFound` for a missing page) sorts after the rest, however frequent, and its claim
   ends "answered with HTTP 404 (a client error)". One 5xx in a group, or no status at all (older gem, jobs, Sentry), ranks it as a fault.
   Findings carry `data[:http_status]`.

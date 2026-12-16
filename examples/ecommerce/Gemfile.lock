@@ -1,7 +1,7 @@
 PATH
   remote: /gems/rails-observe
   specs:
-    rails-observe (0.1.1)
+    rails-observe (0.1.2)
       opentelemetry-exporter-otlp (~> 0.29)
       opentelemetry-instrumentation-all (~> 0.70)
       opentelemetry-sdk (~> 1.8)
