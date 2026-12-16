@@ -9,6 +9,69 @@ triage and pinpoint issues with the app's full context, while staying **read-onl
 
 Design decisions are in [docs/adr](docs/adr) (see its [index](docs/adr/README.md)); the phased plan is in [docs/plan.md](docs/plan.md).
 
+## Quickstart
+
+Try it on the example app in about ten minutes, most of it waiting for traffic. You need Docker (with Compose) and Git, and no
+Ruby: the toolkit runs from its published gem inside a container.
+
+**1. Start the example app and its observability stack** (the first run pulls the images):
+
+```sh
+git clone https://github.com/jeferson-sb/rails-observe
+cd rails-observe/examples/ecommerce
+docker compose up -d                       # the app, Tempo, Prometheus, Loki, Alloy and Grafana
+docker compose exec web bin/rails db:seed  # example data, about 15 s
+```
+
+**2. Give it two releases to compare:** a healthy `v1`, then a `v2` with two bugs (a crash on unknown coupon codes and a slow
+tax call at checkout). Each `bin/traffic` run waits for the app to boot, then sends a minute of requests:
+
+```sh
+GIT_SHA=v1 docker compose up -d --force-recreate web
+docker compose exec web bin/traffic --duration 60
+
+GIT_SHA=v2 FAULTS=coupon_crash,slow_checkout docker compose up -d --force-recreate web
+docker compose exec web bin/traffic --duration 60
+```
+
+**3. Ask the toolkit what went wrong.** From the repository root:
+
+```sh
+cd ../..
+export RAILS_OBSERVE_GEM=published   # run the gem from rubygems.org (installed on first use, in a container)
+bin/rails-observe doctor --wait 300  # are the backends up, and is the data usable? Tempo and Loki can take a few minutes after a cold start
+bin/rails-observe deploy-diff        # what got worse between v1 and v2
+bin/rails-observe explain            # the failing requests: the exception, the code, who changed it
+```
+
+`deploy-diff` should report that `POST /orders` went from 0% errors on `v1` to about 30% on `v2`, with p95 latency about 9x
+higher, and `explain` should name the `NoMethodError` in `PlaceOrder#discount_percent` and show the lines around it, read from your
+checkout (trimmed):
+
+```text
+1. [exception] NoMethodError "undefined method 'percent_off' for nil" raised in PlaceOrder#discount_percent
+   (app/services/place_order.rb:43), in 10 of 10 failed request(s) examined, release v2.
+     call path: app/services/place_order.rb:43 PlaceOrder#discount_percent  <-  app/services/place_order.rb:20 PlaceOrder#call  <-  ...
+     code (app/services/place_order.rb, read from working tree):
+         43 |       return coupon.percent_off if Fault.active?(:coupon_crash)
+```
+
+Numbers vary by machine. Other commands to try: `slow`, `self-time "POST /orders"`, `explain --from logs`, `help`.
+
+**4. Optional: let a model investigate.** `investigate` has a model gather evidence with the same read-only tools and conclude with
+ranked, cited hypotheses. It needs a Gemini API key (a free one from Google AI Studio works) and sends the example app's findings, which
+are fake data, to Google ([ADR 0018](docs/adr/0018-investigation-loop-and-llm-providers.md)):
+
+```sh
+export GEMINI_API_KEY=...            # your key; it is passed to the container by name, never written to a file
+bin/rails-observe investigate "why is checkout failing?"
+```
+
+**5. Clean up:** `cd examples/ecommerce && docker compose down -v`.
+
+To let an AI agent use the tools instead of you, see [the MCP server](#using-the-cli-from-this-repository) below. To point the toolkit
+at your own Tempo, Prometheus, Loki or Sentry, see [the toolkit README](gems/rails-observe-toolkit/README.md#install).
+
 ## Running the gems' tests
 
 ```sh
@@ -18,7 +81,7 @@ docker compose run --rm toolkit   # rails-observe-toolkit
 
 ## Installing the toolkit
 
-The toolkit (alpha) is a gem that runs on its own, outside your app, once it is published to rubygems.org ([releasing](docs/releasing.md)):
+The toolkit (alpha) is a gem that runs on its own, outside your app, with Ruby 3.3 or newer:
 
 ```sh
 gem install rails-observe-toolkit

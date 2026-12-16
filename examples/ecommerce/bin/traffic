@@ -17,6 +17,24 @@ end.parse!
 
 CATEGORIES = %w[books toys garden kitchen sports].freeze
 base = URI(options[:url])
+
+# Right after `docker compose up` the server is still booting, so wait for it (Rails' health check) instead of failing.
+def app_up?(base)
+  Net::HTTP.get_response(base.host, "/up", base.port).code == "200"
+rescue SystemCallError, IOError
+  false
+end
+
+def wait_for_app(base, seconds: 90)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+  warn "bin/traffic: waiting for the app at #{base} ..." unless app_up?(base)
+  until app_up?(base)
+    abort "bin/traffic: #{base} did not answer /up within #{seconds} s; is the app running (docker compose up -d)?" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    sleep 2
+  end
+end
+wait_for_app(base)
+
 http = Net::HTTP.start(base.host, base.port)
 timings = Hash.new { |hash, key| hash[key] = [] }
 statuses = Hash.new { |hash, key| hash[key] = Hash.new(0) }

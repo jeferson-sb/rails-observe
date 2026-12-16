@@ -7,6 +7,7 @@
 #   bin/rails-observe self-time "POST /orders" --min-duration-ms 300
 #   bin/rails-observe investigate "why is checkout failing?"   # needs GEMINI_API_KEY; see llm: in the settings
 #   bin/rails-observe help
+#   RAILS_OBSERVE_GEM=published bin/rails-observe doctor   # the gem from rubygems.org instead of this checkout
 #
 # The example stack must be running (cd examples/ecommerce && docker compose up -d). Settings come from
 # examples/ecommerce/.rails-observe.yml.
@@ -21,10 +22,22 @@ docker network inspect ecommerce_default >/dev/null 2>&1 \
 # The checkout is mounted from the host, so its files belong to another user than the container's: tell git it may
 # read it (the same repository you work in, read-only commands only).
 # GEMINI_API_KEY is passed through by name (only if it is set on the host) for `investigate`; the value is never on a command line.
-# The toolkit's gem volume holds the gems `mcp`, `investigate` and the incident memory need (the other commands need no gems).
-# It is filled by `docker compose run --rm toolkit` at the monorepo root.
+#
+# By default it runs the toolkit from this checkout. The toolkit's gem volume holds the gems `mcp`, `investigate` and the
+# incident memory need (the other commands need no gems); it is filled by `docker compose run --rm toolkit` at the monorepo root.
+#
+# RAILS_OBSERVE_GEM=published runs the gem published on rubygems.org instead (what `gem install rails-observe-toolkit` gives
+# you): it is installed on first use into its own volume. To upgrade it, run `docker volume rm rails-observe_published_gem`.
+if [ "${RAILS_OBSERVE_GEM:-}" = "published" ]; then
+  GEM_VOLUME=rails-observe_published_gem
+  RUN=(sh -c 'gem list -i rails-observe-toolkit >/dev/null 2>&1 || gem install rails-observe-toolkit --no-document >&2; exec rails-observe "$@"' --)
+else
+  GEM_VOLUME=rails-observe_toolkit_bundle
+  RUN=(ruby -I/work/gems/rails-observe-toolkit/lib /work/gems/rails-observe-toolkit/exe/rails-observe)
+fi
+
 exec docker run --rm -i --network ecommerce_default \
-  -v "$ROOT":/work -v rails-observe_toolkit_bundle:/usr/local/bundle -w /work/examples/ecommerce \
+  -v "$ROOT":/work -v "$GEM_VOLUME":/usr/local/bundle -w /work/examples/ecommerce \
   -e GEMINI_API_KEY \
   -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-  ruby:3.4.13 ruby -I/work/gems/rails-observe-toolkit/lib /work/gems/rails-observe-toolkit/exe/rails-observe "$@"
+  ruby:3.4.13 "${RUN[@]}" "$@"

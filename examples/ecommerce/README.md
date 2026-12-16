@@ -5,9 +5,9 @@ Rails 8.1 example app. Everything runs in Docker; no local Ruby or Rails needed.
 ## Development
 
 ```sh
-docker compose up -d              # app + Tempo + Prometheus + Grafana
+docker compose up -d              # app + Tempo + Prometheus + Loki + Alloy (ships logs to Loki) + Grafana
 docker compose exec web bin/rails console
-docker compose down
+docker compose down               # add -v to also delete the stored traces, metrics and logs
 ```
 
 | Service    | URL                   |
@@ -15,9 +15,13 @@ docker compose down
 | App        | http://localhost:3000 |
 | Grafana    | http://localhost:3001 |
 | Prometheus | http://localhost:9090 |
+| Loki       | http://localhost:3100 |
 
-In Grafana, open **Explore → Tempo** to search traces, or **Explore → Prometheus**
-and query `traces_spanmetrics_calls_total` for request rate by span.
+In Grafana, open **Explore → Tempo** to search traces, **Explore → Prometheus**
+and query `traces_spanmetrics_calls_total` for request rate by span, or **Explore → Loki** for the app's JSON events.
+Tempo and Loki can take a few minutes after a cold start to report ready.
+
+First time here? The [Quickstart](../../README.md#quickstart) walks from this stack to a diagnosis with the toolkit.
 
 ## Testbed: seeded faults
 
