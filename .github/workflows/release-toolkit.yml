@@ -42,7 +42,11 @@ jobs:
       - name: Build
         run: gem build rails-observe-toolkit.gemspec
 
+      # `owner` is the rubygems.org account that owns the gem. It is needed only while the gem does not exist yet
+      # (a pending trusted publisher); the ID is not a secret and is shown on the Pending Trusted Publishers page.
       - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: "258590"
 
       - name: Push
         run: gem push rails-observe-toolkit-*.gem

@@ -16,6 +16,9 @@ The gem does not exist on rubygems.org yet, so the publisher is registered as a 
    - **Workflow filename:** `release-toolkit.yml`
    - **Environment:** leave empty
 4. Save. The first successful push turns it into a normal trusted publisher of the gem.
+5. Copy your account ID from the pending publisher's card ("must declare this account as the gem's owner by passing
+   `owner: "…"`") into the `owner:` input of the credentials step in the workflow. The first push is refused without it.
+   The pending publisher expires after about 12 hours, so register it shortly before tagging.
 
 ## Making a release
 
