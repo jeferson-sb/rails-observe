@@ -60,11 +60,11 @@ The lab writes its events to the example app's `log/events.jsonl` (mounted into 
    Fixed by inserting before `Rails::Rack::Logger`, with tests that build a real stack, including the swapped case. Lobsters boots on the published 0.1.1.
 2. **`deploy-diff` ignores how much traffic an endpoint had.** `GET /rss` (about 0.2 requests/s, so roughly 3 requests per
    15-second step) went "from 154 ms to 62 ms", and `GET /search` similarly, between two releases of identical code. The per-step p95
-   of a handful of requests is close to noise, and the analyzer only requires 3 steps per release, not a number of requests. **Fixed (toolkit, unreleased):** an endpoint now needs at least
+   of a handful of requests is close to noise, and the analyzer only requires 3 steps per release, not a number of requests. **Fixed (toolkit 0.1.1):** an endpoint now needs at least
    10 requests per step in both releases, or it is skipped and listed in the limits with its numbers. Rechecked on the same data: Lobsters'
    identical releases give no findings, and the example app's real regression (30.6% errors, 9.3x slower) is still found.
 3. **Exceptions Rails answers as 4xx look like crashes.** The `RecordNotFound` is a 404 that Lobsters is built to return; the
    report lists it like a server fault. The in-app gem does not record the HTTP status the exception maps to, so the toolkit cannot
    tell them apart, and traces show nothing (a 404 is not a span error), so `explain` from traces said "No findings" while logs
-   found it. **Fixed (gem and toolkit, unreleased):** the gem records `http_status` on request errors and `explain` lists
+   found it. **Fixed (gem 0.1.2 and toolkit 0.1.1):** the gem records `http_status` on request errors and `explain` lists
    server faults before client errors, saying "answered with HTTP 404 (a client error)". Rechecked on Lobsters.
