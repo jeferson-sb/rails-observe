@@ -37,8 +37,15 @@ module RailsObserve
       def events(config, app)
         io = Events::Destination.open(config)
         Rails.event.subscribe(Events::JsonSubscriber.new(io, config)) if io
-        app.config.middleware.insert_after ActionDispatch::RequestId, Events::RequestContext
+        insert_request_context(app.config.middleware)
         Rails.error.subscribe(ExceptionReporter.new(config))
+      end
+
+      # The request context needs the request id, so it goes where Rails' default stack has RequestId's successors: just before
+      # Rails::Rack::Logger. Anchoring on ActionDispatch::RequestId itself fails for apps that swap it for a subclass of their own,
+      # because Rails raises "No such middleware" when it builds the stack, long after this runs.
+      def insert_request_context(middleware)
+        middleware.insert_before Rails::Rack::Logger, Events::RequestContext
       end
 
       # Runs once the app is loaded: drops the text logs the events replace, and announces the

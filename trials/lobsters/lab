@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs a command in the lab container: Lobsters (untouched, mounted) plus the lab's Gemfile, on the example stack's Docker network.
+#   trials/lobsters/lab bundle install
+#   OBSERVE_RELEASE=v2 trials/lobsters/lab serve      # starts the server in the background (port 3010), replacing any running one
+set -euo pipefail
+command -v docker >/dev/null 2>&1 || export PATH="/opt/homebrew/opt/docker/bin:$PATH"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ARGS=(--network ecommerce_default
+  -v "$ROOT/tmp/lobsters":/lobsters -v "$ROOT/trials/lobsters":/lab -v lobsters_bundle:/usr/local/bundle
+  -v "$ROOT/examples/ecommerce/log":/ecommerce-log -v "$ROOT/gems/rails-observe":/gems/rails-observe:ro
+  -e LAB_LOCAL_GEM="${LAB_LOCAL_GEM:-}"
+  -e RAILS_ENV=development -e OTEL_SERVICE_NAME=lobsters
+  -e OTEL_EXPORTER_OTLP_ENDPOINT=http://ecommerce-tempo:4318 -e OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  -e OBSERVE_EVENTS=/ecommerce-log/events.jsonl -e OBSERVE_RELEASE="${OBSERVE_RELEASE:-v1}" -e OBSERVE_SOURCE_ROOT=/lobsters
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*')
+if [ "${1:-}" = "serve" ]; then
+  docker rm -f lobsters-lab >/dev/null 2>&1 || true
+  exec docker run -d --name lobsters-lab -p 3010:3000 "${ARGS[@]}" rails-observe-lobsters \
+    sh -c 'rm -f tmp/pids/server.pid; bundle exec rails server -b 0.0.0.0 -p 3000'
+fi
+exec docker run --rm -i "${ARGS[@]}" rails-observe-lobsters "$@"

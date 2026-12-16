@@ -6,6 +6,13 @@ with one caveat: while the version is `0.x`, the settings under `config.rails_ob
 release, and every such change is listed here. Changes to what it emits also bump `CONTRACT_VERSION` (see
 [CONTRACT.md](https://github.com/jeferson-sb/rails-observe/blob/poc/gems/rails-observe/CONTRACT.md)).
 
+## Unreleased
+
+- **Fixed: the app failed to boot when it replaces `ActionDispatch::RequestId`.** The request-context middleware was inserted "after
+  `ActionDispatch::RequestId`", and Rails raised `No such middleware to insert after: ActionDispatch::RequestId` when it built the
+  stack for any app that swaps it for a subclass of its own (Lobsters does). It is now inserted just before `Rails::Rack::Logger`,
+  which follows the request id in Rails' default stack whatever the id middleware is called. Found by running the gem in a second app.
+
 ## 0.1.0 (alpha)
 
 The first public release. Telemetry contract version 1.

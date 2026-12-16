@@ -1,0 +1,14 @@
+# rails-observe toolkit settings for the Lobsters lab. Paths are as seen from bin/rails-observe's container (the monorepo is /work).
+service: lobsters
+
+backends:
+  tempo:
+    url: http://ecommerce-tempo:3200
+  prometheus:
+    url: http://ecommerce-prometheus:9090
+  loki:
+    url: http://ecommerce-loki:3100
+
+source_root: ../../tmp/lobsters   # the Lobsters clone, relative to this file
+source_path_prefix: /lobsters     # where the app ran in the lab container
+audit_log: audit.jsonl

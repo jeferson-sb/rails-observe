@@ -1,0 +1,7 @@
+# The lab's wrapper around Lobsters' own Gemfile: nothing in the Lobsters checkout is edited.
+# It adds the published rails-observe gem, and a tiny local gem that sets its options (observe_lab).
+eval_gemfile "/lobsters/Gemfile"
+
+# LAB_LOCAL_GEM=1 uses the monorepo checkout (to try an unreleased fix); otherwise the published gem.
+gem "rails-observe", *(ENV["LAB_LOCAL_GEM"] ? [ { path: "/gems/rails-observe" } ] : [])
+gem "observe_lab", path: "/lab/observe_lab"
