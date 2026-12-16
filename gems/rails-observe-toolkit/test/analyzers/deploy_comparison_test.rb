@@ -11,6 +11,10 @@ class DeployComparisonTest < Minitest::Test
     series(name: "error_rate", labels: { "endpoint" => endpoint, "release" => release }, values: values, unit: "ratio")
   end
 
+  def throughput_for(endpoint, release, values)
+    series(name: "throughput", labels: { "endpoint" => endpoint, "release" => release }, values: values, unit: "req/s")
+  end
+
   def two_releases
     [ deploy("v1", minutes_in: 0, before_window: true), deploy("v2", minutes_in: 30) ]
   end
@@ -128,6 +132,100 @@ class DeployComparisonTest < Minitest::Test
     )
 
     assert_empty Analyzer.new(metrics: metrics).call(window: window).findings
+  end
+
+  # Found by running the toolkit on a second app: two releases of identical code, an endpoint with about 3 requests per
+  # 15-second step, and the per-step p95 of those few requests swung from 154 ms to 62 ms.
+  def test_an_endpoint_with_too_little_traffic_is_not_compared_and_the_report_says_why
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("GET /rss", "v1", [ 154, 150, 160 ]), latency_for("GET /rss", "v2", [ 62, 60, 64 ]) ],
+      throughput: [ throughput_for("GET /rss", "v1", [ 0.2, 0.2, 0.2 ]), throughput_for("GET /rss", "v2", [ 0.2, 0.2, 0.2 ]) ] # 3 requests a step
+    )
+
+    report = Analyzer.new(metrics: metrics).call(window: window)
+
+    assert_empty report.findings
+    assert_includes report.limits.join("\n"), "GET /rss: too little traffic to compare (about 3 requests per 15 s step on v1 and 3 on v2; at least 10 are needed)"
+  end
+
+  def test_one_quiet_release_is_enough_to_skip_the_comparison
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("GET /x", "v1", [ 25, 25, 25 ]), latency_for("GET /x", "v2", [ 400, 400, 400 ]) ],
+      throughput: [ throughput_for("GET /x", "v1", [ 5, 5, 5 ]), throughput_for("GET /x", "v2", [ 0.1, 0.1, 0.1 ]) ]
+    )
+
+    report = Analyzer.new(metrics: metrics).call(window: window)
+
+    assert_empty report.findings
+    assert_includes report.limits.join("\n"), "about 75 requests per 15 s step on v1 and 1.5 on v2"
+  end
+
+  def test_an_endpoint_with_enough_traffic_is_still_reported_and_cites_its_volume
+    throughput_before = throughput_for("POST /orders", "v1", [ 2, 2, 2 ])
+    throughput_after = throughput_for("POST /orders", "v2", [ 2, 2, 2 ])
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("POST /orders", "v1", [ 25, 25, 25 ]), latency_for("POST /orders", "v2", [ 400, 400, 400 ]) ],
+      throughput: [ throughput_before, throughput_after ]
+    )
+
+    finding = only(Analyzer.new(metrics: metrics).call(window: window).findings)
+
+    assert_equal :latency_regression, finding.kind
+    assert_equal [ 30.0, 30.0 ], finding.data.values_at(:before_requests_per_step, :after_requests_per_step)
+    assert_equal [ "latency_p95", "latency_p95", "throughput", "throughput", "list_deploys" ], finding.evidence.map(&:operation)
+  end
+
+  def test_idle_steps_outside_the_time_a_release_served_do_not_count_against_an_endpoint
+    busy_then_idle = [ 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] # served 30 requests a step for three steps, then nothing
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("POST /orders", "v1", [ 25, 25, 25 ]), latency_for("POST /orders", "v2", [ 400, 400, 400 ]) ],
+      throughput: [ throughput_for("POST /orders", "v1", busy_then_idle), throughput_for("POST /orders", "v2", busy_then_idle) ]
+    )
+
+    finding = only(Analyzer.new(metrics: metrics).call(window: window).findings)
+
+    assert_equal [ 30.0, 30.0 ], finding.data.values_at(:before_requests_per_step, :after_requests_per_step)
+  end
+
+  def test_an_error_rate_over_a_handful_of_requests_is_not_reported
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      error_rate: [ errors_for("GET /rss", "v1", [ 0, 0, 0 ]), errors_for("GET /rss", "v2", [ 0.33, 0, 0.33 ]) ], # one failure in three requests
+      throughput: [ throughput_for("GET /rss", "v1", [ 0.2, 0.2, 0.2 ]), throughput_for("GET /rss", "v2", [ 0.2, 0.2, 0.2 ]) ]
+    )
+
+    report = Analyzer.new(metrics: metrics).call(window: window)
+
+    assert_empty report.findings
+    assert_includes report.limits.join("\n"), "GET /rss: too little traffic to compare"
+  end
+
+  def test_when_the_backend_gives_no_request_volume_the_comparison_goes_ahead
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("POST /orders", "v1", [ 25, 25, 25 ]), latency_for("POST /orders", "v2", [ 400, 400, 400 ]) ]
+    )
+
+    finding = only(Analyzer.new(metrics: metrics).call(window: window).findings)
+
+    assert_equal :latency_regression, finding.kind
+    assert_nil finding.data[:before_requests_per_step]
+  end
+
+  def test_the_traffic_threshold_can_be_lowered
+    metrics = FakeAdapters::Metrics.new(
+      deploys: two_releases,
+      latency: [ latency_for("GET /rss", "v1", [ 154, 150, 160 ]), latency_for("GET /rss", "v2", [ 400, 400, 400 ]) ],
+      throughput: [ throughput_for("GET /rss", "v1", [ 0.2, 0.2, 0.2 ]), throughput_for("GET /rss", "v2", [ 0.2, 0.2, 0.2 ]) ]
+    )
+
+    report = Analyzer.new(metrics: metrics).call(window: window, min_requests_per_step: 2)
+
+    assert_equal [ :latency_regression ], report.findings.map(&:kind)
   end
 
   def test_too_few_samples_are_reported_instead_of_compared

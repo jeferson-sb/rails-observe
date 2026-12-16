@@ -220,6 +220,23 @@ class CliAppTest < Minitest::Test
     assert_equal "POST /orders", latency_call[:endpoint]
   end
 
+  def test_deploy_diff_skips_quiet_endpoints_unless_the_traffic_threshold_is_lowered
+    quiet = lambda do |release|
+      series(name: "throughput", labels: { "endpoint" => "GET /rss", "release" => release }, values: [ 0.2, 0.2, 0.2 ], unit: "req/s")
+    end
+    metrics = FakeAdapters::Metrics.new(
+      deploys: releases,
+      latency: [ latency("GET /rss", [ 25, 25, 25 ], release: "v1"), latency("GET /rss", [ 400, 400, 400 ], release: "v2") ],
+      throughput: [ quiet.call("v1"), quiet.call("v2") ]
+    )
+
+    _, default_out, = cli("deploy-diff", metrics: metrics)
+    _, lowered_out, = cli("deploy-diff", "--min-requests-per-step", "2", metrics: metrics)
+
+    assert_includes default_out, "GET /rss: too little traffic to compare"
+    assert_includes lowered_out, "[latency_regression] GET /rss p95 latency rose"
+  end
+
   def test_deploy_diff_with_one_release_explains_why_there_is_nothing_to_compare
     metrics = FakeAdapters::Metrics.new(deploys: [ deploy("v1", minutes_in: 0) ])
 

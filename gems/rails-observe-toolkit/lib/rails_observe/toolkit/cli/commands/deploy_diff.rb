@@ -16,10 +16,11 @@ module RailsObserve
               parser.on("--min-delta-ms F", Float, "smallest latency change in ms to report (default 20)") { |value| options[:min_delta_ms] = value }
               parser.on("--min-error-delta F", Float, "smallest error rate change to report, 0 to 1 (default 0.02)") { |value| options[:min_error_delta] = value }
               parser.on("--min-points N", Integer, "samples needed per release (default 3)") { |value| options[:min_points] = value }
+              parser.on("--min-requests-per-step N", Integer, "requests an endpoint needs per step in each release to be compared (default 10)") { |value| options[:min_requests_per_step] = value }
             end
 
             def execute(options, _arguments)
-              thresholds = options.slice(:min_ratio, :min_delta_ms, :min_error_delta, :min_points)
+              thresholds = options.slice(:min_ratio, :min_delta_ms, :min_error_delta, :min_points, :min_requests_per_step)
               report = Analyzers::DeployComparison.new(metrics: context.backends.metrics).call(
                 window: analysis_window(options), service: service_for(options), endpoint: options[:endpoint],
                 before: options[:before], after: options[:after], **thresholds

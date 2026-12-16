@@ -196,7 +196,9 @@ numbers behind it, and the exact queries that produced them:
 [repeated_query]      Across 5 traces of GET /orders, `SELECT "order_items".* FROM "order_items" WHERE "order_items"."order_id" = ?` ran 50 times per request ...
 ```
 
-`limits` is what could not be checked ("too few samples", "no traces matched", "only one release seen").
+`limits` is what could not be checked ("too few samples", "no traces matched", "only one release seen"). `deploy-diff` also skips an endpoint
+with fewer than 10 requests per 15-second step in either release (`--min-requests-per-step`) and lists it here, because a percentile over a
+handful of requests is noise: on a second app, two releases of identical code differed 2.5x on an endpoint with about 3 requests a step.
 An empty report with limits means "unknown", never "all fine". `report.to_h` is JSON-ready.
 
 ## Adapters

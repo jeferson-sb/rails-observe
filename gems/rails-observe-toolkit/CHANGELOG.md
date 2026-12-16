@@ -5,6 +5,14 @@ All notable changes to `rails-observe-toolkit` are listed here, newest first. Th
 with one caveat: while the version is `0.x` the CLI output, the MCP tool schemas and the settings file may change in any
 release, and every such change is listed here.
 
+## Unreleased
+
+- **`deploy-diff` no longer compares endpoints with too little traffic.** An endpoint needs at least 10 requests per step (median over
+  the steps where the release served it) in both releases, or it is skipped and named in the report's limits, with the numbers. Before,
+  two releases of identical code were reported as a "2.5x latency improvement" on an endpoint with about 3 requests a step. Findings now
+  carry `before_requests_per_step` and `after_requests_per_step`, and cite the throughput series. Tune it with `--min-requests-per-step`.
+  Backends that give no request rate are compared as before.
+
 ## 0.1.0 (alpha)
 
 The first public release.

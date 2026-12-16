@@ -14,7 +14,11 @@ module RailsObserve
         # min_ratio is 2 because Tempo's latency buckets double in width (16, 32, 64, 128 ms ...): a percentile
         # estimate is only reliable to about that factor, and one that sits near a bucket edge can swing by more than
         # 1.5x on a tiny change in the traffic (a measured 53 ms to 32 ms with 91% vs 95% of requests under 32 ms).
-        THRESHOLDS = { min_ratio: 2.0, min_delta_ms: 20, min_error_delta: 0.02, min_points: 3 }.freeze
+        #
+        # min_requests_per_step is 10 because each point is a percentile (or a rate) over one step's requests: with 3 requests
+        # a step the "p95" is nearly the slowest of three and one failure is a 33% error rate. Found by running the toolkit on a
+        # second app, where two releases of identical code differed 2.5x on an endpoint with that little traffic.
+        THRESHOLDS = { min_ratio: 2.0, min_delta_ms: 20, min_error_delta: 0.02, min_points: 3, min_requests_per_step: 10 }.freeze
 
         # Failures first, then slowdowns, then improvements; biggest change first within each.
         PRIORITY = { error_rate_increase: 0, latency_regression: 1, latency_improvement: 2 }.freeze
@@ -38,7 +42,8 @@ module RailsObserve
           options = { window: window, step: step, group_by: [ :endpoint, :release ], service: service, endpoint: endpoint }
           latency = by_endpoint_and_release(@metrics.latency(**options))
           errors = by_endpoint_and_release(@metrics.error_rate(**options))
-          context = { window: window, service: service, before: before, after: after, deploy: deploys.find { |deploy| deploy.release == after }, options: options }
+          traffic = by_endpoint_and_release(@metrics.throughput(**options))
+          context = { window: window, service: service, before: before, after: after, deploy: deploys.find { |deploy| deploy.release == after }, options: options, traffic: traffic, step: step, served: { latency: latency, errors: errors } }
 
           findings, notes = compare(latency, errors, context)
           report(findings, notes + standing_limits(context[:deploy]))
@@ -71,6 +76,8 @@ module RailsObserve
             notes = []
             endpoints.each do |endpoint|
               pair = ->(table) { [ table[[ endpoint, context[:before] ]], table[[ endpoint, context[:after] ]] ] }
+              next if too_quiet?(endpoint, context, notes)
+
               findings.concat(latency_findings(endpoint, *pair.call(latency), context, notes))
               findings.concat(error_findings(endpoint, *pair.call(errors), context, notes))
             end
@@ -106,6 +113,37 @@ module RailsObserve
             [ build(:error_rate_increase, claim, { endpoint: endpoint, before_rate: old.round(4), after_rate: new.round(4), delta: (new - old).round(4) }, [ before, after ], context) ]
           end
 
+          # Requests an endpoint served per step in one release: the median request rate over the steps being compared, which are the
+          # steps where the release had latency (or error rate) at all. A release that served for ten minutes of a three hour window
+          # has hours of idle steps in its rate series, and counting them would make every busy endpoint look quiet. The median keeps
+          # the half-filled steps at the start and end of serving from dragging it down. Nil when the backend gave no rate for it, in
+          # which case the comparison goes ahead without this check.
+          def requests_per_step(endpoint, release, context)
+            key = [ endpoint, release ]
+            rate = context[:traffic][key]
+            served = context[:served][:latency][key] || context[:served][:errors][key]
+            return nil unless rate && served
+
+            served_at = served.points.map(&:first)
+            rates = rate.points.filter_map { |time, value| value if served_at.include?(time) }
+            Stats.median(rates)&.*(context[:step])
+          end
+
+          # Too little traffic in either release to trust a percentile or an error rate per step. Says so once per endpoint.
+          def too_quiet?(endpoint, context, notes)
+            counts = [ context[:before], context[:after] ].map { |release| requests_per_step(endpoint, release, context) }
+            return false if counts.any?(&:nil?) || counts.all? { |count| count >= @thresholds[:min_requests_per_step] }
+
+            notes << "#{endpoint}: too little traffic to compare (about #{format_count(counts[0])} requests per #{context[:step]} s step on #{context[:before]} " \
+              "and #{format_count(counts[1])} on #{context[:after]}; at least #{@thresholds[:min_requests_per_step]} are needed)."
+            true
+          end
+
+          # Rounded down below the threshold, so "9.6" is never printed as "10" next to "at least 10 are needed".
+          def format_count(count)
+            count < 10 ? count.floor(1).to_s.delete_suffix(".0") : count.round.to_s
+          end
+
           # Both releases need enough samples; otherwise the comparison says so instead of guessing.
           def comparable?(endpoint, what, before, after, notes)
             return false unless before && after
@@ -117,10 +155,14 @@ module RailsObserve
 
           def build(kind, claim, data, series, context)
             deploy = context[:deploy]
+            endpoint = data[:endpoint]
+            volume = { before_requests_per_step: requests_per_step(endpoint, context[:before], context)&.round(1),
+                       after_requests_per_step: requests_per_step(endpoint, context[:after], context)&.round(1) }
+            traffic = [ context[:before], context[:after] ].filter_map { |release| context[:traffic][[ endpoint, release ]] }
             Finding.new(
               analyzer: NAME, kind: kind, claim: claim,
-              data: data.merge(before_release: context[:before], after_release: context[:after], deployed_at: deploy.first_seen_at, deploy_resolution_seconds: deploy.resolution_seconds),
-              evidence: series.map { |item| evidence_for(@metrics, item.name, context[:window], context[:options].slice(:service, :endpoint).merge(endpoint: item.labels["endpoint"], release: item.labels["release"]), query: item.query) } +
+              data: data.merge(volume).merge(before_release: context[:before], after_release: context[:after], deployed_at: deploy.first_seen_at, deploy_resolution_seconds: deploy.resolution_seconds),
+              evidence: (series + traffic).map { |item| evidence_for(@metrics, item.name, context[:window], context[:options].slice(:service, :endpoint).merge(endpoint: item.labels["endpoint"], release: item.labels["release"]), query: item.query) } +
                 [ evidence_for(@metrics, "list_deploys", context[:window], { service: context[:service] }, query: deploy.query) ]
             )
           end
