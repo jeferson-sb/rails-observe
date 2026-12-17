@@ -1,6 +1,6 @@
 # rails-observe
 
-Proof of concept: let AI agents use a Rails app's logs, traces, metrics and errors to
+let AI agents use a Rails app's logs, traces, metrics and errors to
 triage and pinpoint issues with the app's full context, while staying **read-only**.
 
 - `gems/rails-observe`: in-app gem that enriches telemetry (release tags, SQL spans, structured events, exception context). Its [CONTRACT.md](gems/rails-observe/CONTRACT.md) is what the toolkit relies on.
@@ -8,6 +8,9 @@ triage and pinpoint issues with the app's full context, while staying **read-onl
 - `examples/ecommerce`: Rails 8.1 example app (Docker, OpenTelemetry, Tempo, Prometheus, Loki, Grafana, Kamal). It is the testbed.
 
 Design decisions are in [docs/adr](docs/adr) (see its [index](docs/adr/README.md)); the phased plan is in [docs/plan.md](docs/plan.md).
+
+<img width="841" height="844" alt="Screenshot 2026-12-11 at 16 42 04" src="https://github.com/user-attachments/assets/bd3ee1f5-efa4-48aa-af36-020704cb9bd5" />
+
 
 ## Quickstart
 
