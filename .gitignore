@@ -4,7 +4,3 @@
 /coverage
 /gems/*/Gemfile.lock
 /tmp/
-/trials/lobsters/Gemfile.lock
-/trials/lobsters/.ruby-version
-/trials/lobsters/ids.json
-/trials/lobsters/audit.jsonl
